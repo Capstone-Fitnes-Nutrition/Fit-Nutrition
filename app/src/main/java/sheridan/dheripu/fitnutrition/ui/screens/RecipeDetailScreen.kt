@@ -61,8 +61,8 @@ fun RecipeDetailScreen(
 
     LaunchedEffect(nutritionUiState.actionMessage) {
         nutritionUiState.actionMessage?.let { message ->
-            snackbarHostState.showSnackbar(message)
             nutritionViewModel.clearActionMessage()
+            snackbarHostState.showSnackbar(message)
         }
     }
     
