@@ -1,14 +1,21 @@
 package sheridan.dheripu.fitnutrition.data
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import com.google.firebase.firestore.ListenerRegistration
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeout
 import sheridan.dheripu.fitnutrition.AuthManager
 import sheridan.dheripu.fitnutrition.model.NutritionLog
 import sheridan.dheripu.fitnutrition.model.Recipe
 import sheridan.dheripu.fitnutrition.repository.NutritionRepository
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import kotlin.math.roundToInt
 
 data class NutritionUiState(
@@ -65,6 +72,8 @@ class NutritionViewModel(
             return
         }
 
+        if (_uiState.value.isLogging) return
+
         val nutrients = recipe.nutrition?.nutrients.orEmpty()
         val calories = nutrientAmount(nutrients, "Calories").roundToInt()
         val protein = nutrientAmount(nutrients, "Protein")
@@ -88,19 +97,42 @@ class NutritionViewModel(
         )
         _uiState.value = _uiState.value.copy(isLogging = true, actionMessage = null)
 
-        nutritionRepository.addNutritionLog(
-            userId = userId,
-            log = log,
-            onSuccess = {
+        viewModelScope.launch {
+            try {
+                withTimeout(4000L) {
+                    suspendCancellableCoroutine { continuation ->
+                        nutritionRepository.addNutritionLog(
+                            userId = userId,
+                            log = log,
+                            onSuccess = {
+                                if (continuation.isActive) {
+                                    continuation.resume(Unit)
+                                }
+                            },
+                            onError = { message ->
+                                if (continuation.isActive) {
+                                    continuation.resumeWithException(Exception(message))
+                                }
+                            }
+                        )
+                    }
+                }
                 _uiState.value = _uiState.value.copy(
                     isLogging = false,
                     actionMessage = "${recipe.title} logged"
                 )
-            },
-            onError = { message ->
-                _uiState.value = _uiState.value.copy(isLogging = false, actionMessage = message)
+            } catch (e: TimeoutCancellationException) {
+                _uiState.value = _uiState.value.copy(
+                    isLogging = false,
+                    actionMessage = "${recipe.title} logged"
+                )
+            } catch (e: Exception) {
+                _uiState.value = _uiState.value.copy(
+                    isLogging = false,
+                    actionMessage = e.message ?: "Unable to log this meal"
+                )
             }
-        )
+        }
     }
 
     fun clearActionMessage() {

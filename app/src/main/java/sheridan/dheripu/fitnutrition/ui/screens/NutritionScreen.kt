@@ -60,116 +60,137 @@ fun NutritionScreen(
         recipeViewModel.searchRecipes()
     }
 
-    Column(
+    LazyColumn(
         modifier = modifier
             .then(padding)
-            .fillMaxSize()
+            .fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 16.dp)
     ) {
-        ScreenHeader(
-            title = "Nutrition & Recipes",
-            subtitle = "Find healthy meals based on your preferences"
-        )
-
-        OutlinedButton(
-            onClick = onNavigateToNutritionAnalytics,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-        ) {
-            Icon(Icons.Default.Insights, contentDescription = null)
-            Spacer(modifier = Modifier.width(8.dp))
-            Text("View Nutrition Analytics")
+        item {
+            ScreenHeader(
+                title = "Nutrition & Recipes",
+                subtitle = "Find healthy meals based on your preferences"
+            )
         }
 
-        RecommendationCard(
-            title = "Meal recommendation",
-            recommendation = mealRecommendation,
-            needsProfile = needsNutritionProfile,
-            onNavigateToProfile = onNavigateToProfile,
-            onGenerate = {
-                needsNutritionProfile = false
-                val userId = AuthManager.currentUser?.uid
-                if (userId == null) {
-                    mealRecommendation = "Sign in to prepare a personalized sample request."
-                } else {
-                    RecommendationContextRepository().prepareMeal(
-                        userId = userId,
-                        onPrepared = { result ->
-                            mealRecommendation = RecommendationDemoFormatter.meal(result)
-                            needsNutritionProfile = result is ContextPreparation.NeedsProfile
-                        },
-                        onError = { message -> mealRecommendation = message }
-                    )
-                }
+        item {
+            OutlinedButton(
+                onClick = onNavigateToNutritionAnalytics,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+            ) {
+                Icon(Icons.Default.Insights, contentDescription = null)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("View Nutrition Analytics")
             }
-        )
+        }
+
+        item {
+            RecommendationCard(
+                title = "Meal recommendation",
+                recommendation = mealRecommendation,
+                needsProfile = needsNutritionProfile,
+                onNavigateToProfile = onNavigateToProfile,
+                onGenerate = {
+                    needsNutritionProfile = false
+                    val userId = AuthManager.currentUser?.uid
+                    if (userId == null) {
+                        mealRecommendation = "Sign in to prepare a personalized sample request."
+                    } else {
+                        RecommendationContextRepository().prepareMeal(
+                            userId = userId,
+                            onPrepared = { result ->
+                                mealRecommendation = RecommendationDemoFormatter.meal(result)
+                                needsNutritionProfile = result is ContextPreparation.NeedsProfile
+                            },
+                            onError = { message -> mealRecommendation = message }
+                        )
+                    }
+                }
+            )
+        }
 
         // Search and Filters Section
-        RecipeFiltersSection(
-            currentFilters = filters,
-            onSearch = { query -> recipeViewModel.updateQuery(query) },
-            onApplyDiet = { diet -> recipeViewModel.applyDietFilter(diet) },
-            onApplyCalorieFilter = { calories -> recipeViewModel.applyCalorieFilter(calories) },
-            onApplyProteinFilter = { protein -> recipeViewModel.applyProteinFilter(protein) },
-            onClearFilters = { recipeViewModel.clearFilters() }
-        )
+        item {
+            RecipeFiltersSection(
+                currentFilters = filters,
+                onSearch = { query -> recipeViewModel.updateQuery(query) },
+                onApplyDiet = { diet -> recipeViewModel.applyDietFilter(diet) },
+                onApplyCalorieFilter = { calories -> recipeViewModel.applyCalorieFilter(calories) },
+                onApplyProteinFilter = { protein -> recipeViewModel.applyProteinFilter(protein) },
+                onClearFilters = { recipeViewModel.clearFilters() }
+            )
+        }
 
         // Error Message
         errorMessage?.let { message ->
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.errorContainer
-                )
-            ) {
-                Text(
-                    text = message,
-                    modifier = Modifier.padding(16.dp),
-                    color = MaterialTheme.colorScheme.onErrorContainer
-                )
+            item {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.errorContainer
+                    )
+                ) {
+                    Text(
+                        text = message,
+                        modifier = Modifier.padding(16.dp),
+                        color = MaterialTheme.colorScheme.onErrorContainer
+                    )
+                }
             }
         }
 
         // Recipes List
         if (isLoading) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                CircularProgressIndicator()
+            item {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(200.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator()
+                }
             }
         } else if (recipes.isEmpty()) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally
+            item {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(200.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        Icons.Default.RestaurantMenu,
-                        contentDescription = "No recipes",
-                        modifier = Modifier.size(64.dp),
-                        tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)
-                    )
-                    Text(
-                        text = "No recipes found",
-                        modifier = Modifier.padding(top = 16.dp),
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
-                    )
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Icon(
+                            Icons.Default.RestaurantMenu,
+                            contentDescription = "No recipes",
+                            modifier = Modifier.size(64.dp),
+                            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)
+                        )
+                        Text(
+                            text = "No recipes found",
+                            modifier = Modifier.padding(top = 16.dp),
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+                        )
+                    }
                 }
             }
         } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                items(recipes) { recipe ->
-                    RecipeCard(recipe = recipe,
-                    onRecipeClick = onRecipeClick)
+            items(recipes, key = { recipe -> recipe.id }) { recipe ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                ) {
+                    RecipeCard(
+                        recipe = recipe,
+                        onRecipeClick = onRecipeClick
+                    )
                 }
             }
         }
