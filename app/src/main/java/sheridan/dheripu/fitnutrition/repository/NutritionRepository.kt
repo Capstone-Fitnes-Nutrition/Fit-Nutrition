@@ -21,9 +21,12 @@ class NutritionRepository(
     ) {
         nutritionLogs(userId)
             .add(log)
-            .addOnSuccessListener { onSuccess() }
-            .addOnFailureListener { error ->
-                onError(error.message ?: "Unable to log this meal")
+            .addOnCompleteListener { task ->
+                if (task.isSuccessful) {
+                    onSuccess()
+                } else {
+                    onError(task.exception?.message ?: "Unable to log this meal")
+                }
             }
     }
 
