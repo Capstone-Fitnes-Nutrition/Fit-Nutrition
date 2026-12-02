@@ -10,7 +10,8 @@ import sheridan.dheripu.fitnutrition.model.WorkoutRecommendationContext
  * spread across body parts, each with a progressive prescription.
  */
 class WorkoutRecommendationEngine(
-    private val weights: ScoringWeights = DEFAULT_WEIGHTS
+    private val weights: ScoringWeights = DEFAULT_WEIGHTS,
+    private val embedder: TextEmbedder? = null
 ) : RecommendationEngine<WorkoutRecommendationContext, Exercise, PrescribedExercise> {
 
     override fun recommend(
@@ -56,7 +57,16 @@ class WorkoutRecommendationEngine(
                 }
             )
         }
-        val ranked = eligible.map { score(context, it, preferences, nowMillis) }.ranked()
+        val taste = TasteScorer.create(
+            embedder,
+            RecommendationType.WORKOUT,
+            SemanticMatcher.workoutGoalText(context.fitnessGoal),
+            preferences
+        )
+        val semantic = taste?.scoreAll(eligible.associate { it.id to textOf(it) }).orEmpty()
+        val ranked = eligible
+            .map { score(context, it, preferences, nowMillis, semantic) }
+            .ranked()
         val picks = pickVaried(ranked, MAX_RESULTS, maxPerGroup = 2) {
             it.item.exercise.bodyPart.lowercase()
         }
@@ -72,7 +82,8 @@ class WorkoutRecommendationEngine(
         context: WorkoutRecommendationContext,
         exercise: Exercise,
         preferences: UserPreferenceProfile,
-        nowMillis: Long
+        nowMillis: Long,
+        semantic: Map<String, Double>
     ): ScoredRecommendation<PrescribedExercise> {
         val tags = listOf(exercise.bodyPart, exercise.target, exercise.equipment)
             .filter(String::isNotBlank)
@@ -85,17 +96,23 @@ class WorkoutRecommendationEngine(
             RECOVERY to recovery(context, exercise, nowMillis),
             NOVELTY to novelty(context, exercise, nowMillis),
             LEARNED_AFFINITY to preferences.affinityFor(tags)
-        )
+        ) + semantic[exercise.id]?.let { mapOf(SemanticMatcher.SEMANTIC_MATCH to it) }.orEmpty()
+        val active = if (semantic.isEmpty()) weights else weights.withSemantic()
         val prescription = WorkoutRules.prescribe(context, exercise)
         return ScoredRecommendation(
             recommendationId = "workout-${exercise.id}-$nowMillis",
             itemId = exercise.id,
             item = prescription,
-            score = weights.combine(features),
+            score = active.combine(features),
             reasons = reasons(context, features, prescription),
             tags = tags
         )
     }
+
+    /** What the on-device model reads for an exercise. */
+    private fun textOf(exercise: Exercise): String =
+        "${exercise.name}: works the ${exercise.target}, ${exercise.bodyPart}, " +
+            "using ${exercise.equipment}"
 
     /** BR4 recovery: muscle groups trained in the last two days rank lower. */
     private fun recovery(
@@ -134,6 +151,8 @@ class WorkoutRecommendationEngine(
             add("Progresses from your last ${it.sets}x${it.repetitions}")
         }
         if ((features[GOAL_MATCH] ?: 0.0) >= 0.8) add("Fits your ${context.fitnessGoal} goal")
+        val semantic = features[SemanticMatcher.SEMANTIC_MATCH] ?: 0.0
+        if (semantic >= SemanticMatcher.REASON_THRESHOLD) add(SemanticMatcher.REASON)
         if ((features[LEARNED_AFFINITY] ?: 0.0) >= 0.3) add("Similar to exercises you've done")
         if ((features[INTENSITY_FIT] ?: 0.0) >= 0.9) add("Matched to your current level")
     }.take(MAX_REASONS)

@@ -2,6 +2,9 @@ package sheridan.dheripu.fitnutrition.data
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -39,8 +42,12 @@ import java.time.ZoneId
  */
 class RecommendationViewModel(
     private val dataSource: RecommendationDataSource = FirebaseRecommendationDataSource(),
-    private val mealEngine: MealRecommendationEngine = MealRecommendationEngine(),
-    private val workoutEngine: WorkoutRecommendationEngine = WorkoutRecommendationEngine(),
+    private val mealEngine: MealRecommendationEngine =
+        MealRecommendationEngine(embedder = OnDeviceAi.embedder),
+    private val workoutEngine: WorkoutRecommendationEngine =
+        WorkoutRecommendationEngine(embedder = OnDeviceAi.embedder),
+    /** Where ranking runs: the on-device model is too slow for the main thread. */
+    private val rankingDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val clock: () -> Long = System::currentTimeMillis,
     private val userIdProvider: () -> String? = { AuthManager.currentUser?.uid }
 ) : ViewModel() {
@@ -69,9 +76,10 @@ class RecommendationViewModel(
                 val context = preparation.value.context
                 val candidates = dataSource.recipeCandidates(filtersFor(context))
                 mealPage = (mealPage + 1) % RECIPE_PAGES
-                val response = mealEngine.recommend(
-                    context, candidates, preferencesFor(userId), clock()
-                )
+                val preferences = preferencesFor(userId)
+                val response = withContext(rankingDispatcher) {
+                    mealEngine.recommend(context, candidates, preferences, clock())
+                }
                 recordShown(userId, RecommendationType.MEAL, response.recommendations)
                 RecommendationUiState.Meals(
                     items = response.recommendations,
@@ -94,9 +102,10 @@ class RecommendationViewModel(
                     activityLevel = syncedLevel ?: profileContext.activityLevel
                 )
                 val candidates = exercisesFor(WorkoutTargetPlanner.bodyPartsFor(context))
-                val response = workoutEngine.recommend(
-                    context, candidates, preferencesFor(userId), clock()
-                )
+                val preferences = preferencesFor(userId)
+                val response = withContext(rankingDispatcher) {
+                    workoutEngine.recommend(context, candidates, preferences, clock())
+                }
                 recordShown(userId, RecommendationType.WORKOUT, response.recommendations)
                 val syncedNote = syncedLevel?.let { "Using today's synced activity level ($it)." }
                 RecommendationUiState.Workout(

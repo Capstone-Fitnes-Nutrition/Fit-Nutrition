@@ -48,6 +48,7 @@ class RecommendationDismissalTest {
 
     private fun viewModel() = RecommendationViewModel(
         dataSource = source,
+        rankingDispatcher = dispatcher,
         clock = { now },
         userIdProvider = { "uid" }
     )
