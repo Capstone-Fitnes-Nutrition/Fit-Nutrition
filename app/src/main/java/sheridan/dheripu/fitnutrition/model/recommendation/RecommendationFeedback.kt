@@ -35,10 +35,12 @@ data class RecommendationFeedback(
  *
  * [dismissedItemIds] holds only the *recent* dismissals, which the engines drop outright. A
  * dismissal keeps affecting ranking through [affinities] long after it stops hiding the item.
+ * [tasteExamples] are the most recent reactions as text, newest first, for the on-device model.
  */
 data class UserPreferenceProfile(
     val affinities: Map<String, Double> = emptyMap(),
-    val dismissedItemIds: Set<String> = emptySet()
+    val dismissedItemIds: Set<String> = emptySet(),
+    val tasteExamples: List<TasteExample> = emptyList()
 ) {
     /** Mean affinity of the tags this profile has seen; unknown tags are ignored. */
     fun affinityFor(tags: Collection<String>): Double {
@@ -52,6 +54,7 @@ object PreferenceLearner {
     // Reason: adding a prior to the event count shrinks affinities for tags seen only once or
     // twice, so a single accept does not dominate ranking.
     private const val PRIOR_EVENTS = 2.0
+    private const val MAX_TASTE_EXAMPLES = 30
 
     /**
      * How long a dismissed suggestion stays hidden. Long enough that refreshing does not hand
@@ -76,9 +79,20 @@ object PreferenceLearner {
             affinities = totals.mapValues { (_, value) ->
                 value.first / (value.second + PRIOR_EVENTS)
             },
-            dismissedItemIds = suppressedItemIds(events, nowMillis)
+            dismissedItemIds = suppressedItemIds(events, nowMillis),
+            tasteExamples = tasteExamples(events)
         )
     }
+
+    private fun tasteExamples(events: List<RecommendationFeedback>): List<TasteExample> = events
+        .sortedByDescending { it.createdAt }
+        .mapNotNull { event ->
+            val signal = signalOf(event.action) ?: return@mapNotNull null
+            val text = event.tags.map(::normalizeTag).filter(String::isNotBlank).distinct()
+                .joinToString(", ")
+            text.takeIf(String::isNotBlank)?.let { TasteExample(event.type, it, signal) }
+        }
+        .take(MAX_TASTE_EXAMPLES)
 
     /**
      * Items to hide: those whose most recent dismissal is still inside the window and has not

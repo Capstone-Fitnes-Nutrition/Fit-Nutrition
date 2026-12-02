@@ -19,10 +19,12 @@ data class MealPick(
 /**
  * Content-based meal ranking: hard dietary filters, then weighted features (calorie fit,
  * protein fit, novelty, learned affinity), then the top three with varied dish types.
+ * With an [embedder], an on-device model adds a semantic match to the user's goal and taste.
  */
 class MealRecommendationEngine(
     private val weights: ScoringWeights = DEFAULT_WEIGHTS,
-    private val zone: ZoneId = ZoneId.systemDefault()
+    private val zone: ZoneId = ZoneId.systemDefault(),
+    private val embedder: TextEmbedder? = null
 ) : RecommendationEngine<MealRecommendationContext, Recipe, MealPick> {
 
     override fun recommend(
@@ -53,7 +55,17 @@ class MealRecommendationEngine(
                 }
             )
         }
-        val ranked = eligible.map { score(context, it, targets, preferences, nowMillis) }.ranked()
+        val taste = TasteScorer.create(
+            embedder,
+            RecommendationType.MEAL,
+            SemanticMatcher.mealGoalText(context.fitnessGoal, context.dietaryPreference),
+            preferences
+        )
+        val semantic = taste?.scoreAll(eligible.associate { it.id.toString() to textOf(it) })
+            .orEmpty()
+        val ranked = eligible
+            .map { score(context, it, targets, preferences, nowMillis, semantic) }
+            .ranked()
         // Reason: grouping by dish type with no fallback put every recipe Spoonacular sent
         // without one into a single "" group, where a cap of one per group threw all but one of
         // them away. A recipe with no dish type is now its own group.
@@ -79,7 +91,8 @@ class MealRecommendationEngine(
         recipe: Recipe,
         targets: MealTargets,
         preferences: UserPreferenceProfile,
-        nowMillis: Long
+        nowMillis: Long,
+        semantic: Map<String, Double>
     ): ScoredRecommendation<MealPick> {
         val pick = portion(recipe, targets)
         val tags = (recipe.diets + recipe.dishTypes + recipe.extendedIngredients.map { it.name })
@@ -91,16 +104,31 @@ class MealRecommendationEngine(
             MACRO_BALANCE to macroBalance(pick),
             NOVELTY to novelty(context, recipe, nowMillis),
             LEARNED_AFFINITY to preferences.affinityFor(tags)
-        )
+        ) + semanticFeature(semantic, recipe.id.toString())
+        val active = if (semantic.isEmpty()) weights else weights.withSemantic()
         return ScoredRecommendation(
             recommendationId = "meal-${recipe.id}-$nowMillis",
             itemId = recipe.id.toString(),
             item = pick,
-            score = weights.combine(features),
+            score = active.combine(features),
             reasons = reasons(features, pick, targets, context.recentMeals.isNotEmpty()),
             tags = tags
         )
     }
+
+    private fun semanticFeature(semantic: Map<String, Double>, id: String): Map<String, Double> =
+        semantic[id]?.let { mapOf(SemanticMatcher.SEMANTIC_MATCH to it) }.orEmpty()
+
+    /** What the on-device model reads for a recipe: title, dish types, diets, ingredients. */
+    private fun textOf(recipe: Recipe): String =
+        buildString {
+            append(recipe.title)
+            (recipe.dishTypes + recipe.diets).takeIf { it.isNotEmpty() }
+                ?.let { append(". ").append(it.joinToString(", ")) }
+            recipe.extendedIngredients.map { it.name }.take(MAX_INGREDIENTS_IN_TEXT)
+                .takeIf { it.isNotEmpty() }
+                ?.let { append(". Ingredients: ").append(it.joinToString(", ")) }
+        }
 
     private fun portion(recipe: Recipe, targets: MealTargets): MealPick {
         val perServing = recipe.caloriesPerServing() ?: 0.0
@@ -185,6 +213,8 @@ class MealRecommendationEngine(
         // Reason: these sit beside the portion and the calories the card already shows, so a
         // reason that repeats either of those numbers buys the reader nothing. Each one says
         // what the figures do not.
+        val semantic = features[SemanticMatcher.SEMANTIC_MATCH] ?: 0.0
+        if (semantic >= SemanticMatcher.REASON_THRESHOLD) add(SemanticMatcher.REASON)
         if ((features[LEARNED_AFFINITY] ?: 0.0) >= 0.3) add("Like your past picks")
         if ((features[CALORIE_FIT] ?: 0.0) >= 0.8) {
             add("Near your ${targets.calories} kcal target")
@@ -218,6 +248,7 @@ class MealRecommendationEngine(
         private const val MAX_RESULTS = 3
         private const val MAX_RESERVES = 9
         private const val MAX_REASONS = 3
+        private const val MAX_INGREDIENTS_IN_TEXT = 12
 
         /** Protein up to this multiple of the target still scores full marks. */
         private const val OVER_PROTEIN_TOLERANCE = 1.5

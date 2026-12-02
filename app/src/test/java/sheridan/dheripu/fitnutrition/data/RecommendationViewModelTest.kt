@@ -56,6 +56,7 @@ class RecommendationViewModelTest {
 
     private fun viewModel(userId: String? = "uid") = RecommendationViewModel(
         dataSource = source,
+        rankingDispatcher = dispatcher,
         clock = { NOW },
         userIdProvider = { userId }
     )

@@ -143,6 +143,32 @@ class PreferenceLearnerTest {
         assertEquals(emptySet<String>(), profile.dismissedItemIds)
     }
 
+    @Test
+    fun tasteExamplesKeepTheSignalTypeAndTagsNewestFirstAndSkipShownEvents() {
+        val profile = PreferenceLearner.build(
+            listOf(
+                event(FeedbackAction.SHOWN, "1", "soup", createdAt = NOW - 3_000),
+                event(FeedbackAction.ACCEPTED, "2", "Salmon", "rice", createdAt = NOW - 2_000),
+                RecommendationFeedback(
+                    itemId = "squat",
+                    type = RecommendationType.WORKOUT,
+                    action = FeedbackAction.DISMISSED,
+                    tags = listOf("upper legs"),
+                    createdAt = NOW - 1_000
+                )
+            ),
+            nowMillis = NOW
+        )
+
+        assertEquals(
+            listOf(
+                TasteExample(RecommendationType.WORKOUT, "upper legs", -1.0),
+                TasteExample(RecommendationType.MEAL, "salmon, rice", 1.0)
+            ),
+            profile.tasteExamples
+        )
+    }
+
     private companion object {
         const val NOW = 1_792_944_000_000L
     }
