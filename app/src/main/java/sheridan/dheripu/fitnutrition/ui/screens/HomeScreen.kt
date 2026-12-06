@@ -21,6 +21,8 @@ import sheridan.dheripu.fitnutrition.AuthManager
 import sheridan.dheripu.fitnutrition.data.FitnessViewModel
 import sheridan.dheripu.fitnutrition.data.NutritionViewModel
 import sheridan.dheripu.fitnutrition.data.ProfileViewModel
+import sheridan.dheripu.fitnutrition.data.buildStepsStats
+import sheridan.dheripu.fitnutrition.data.buildWorkoutStats
 import sheridan.dheripu.fitnutrition.model.NutritionLog
 import sheridan.dheripu.fitnutrition.ui.components.InfoCard
 import java.util.Calendar
