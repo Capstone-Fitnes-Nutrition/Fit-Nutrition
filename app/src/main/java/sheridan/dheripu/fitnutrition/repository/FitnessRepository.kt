@@ -19,13 +19,9 @@ class FitnessRepository {
         call.enqueue(object : Callback<List<Exercise>> {
             override fun onResponse(call: Call<List<Exercise>>, response: Response<List<Exercise>>) {
                 if (response.isSuccessful) {
-                    val exercises = response.body() ?: emptyList()
-                    onSuccess(exercises)
-                } else if (response.code() == 404 || response.code() == 422) {
-                    onError("No exercises found for \"$bodyPart\".")
-                }
-                else {
-                    onError("Error ${response.code()}")
+                    onSuccess(response.body().orEmpty())
+                } else {
+                    onError("Couldn't load exercises (error ${response.code()}). Try again later")
                 }
             }
 
