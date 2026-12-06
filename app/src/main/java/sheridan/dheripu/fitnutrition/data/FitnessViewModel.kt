@@ -6,18 +6,19 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
+import com.google.firebase.firestore.ListenerRegistration
 import sheridan.dheripu.fitnutrition.AuthManager
 import sheridan.dheripu.fitnutrition.model.Exercise
 import sheridan.dheripu.fitnutrition.model.WorkoutItem
 import sheridan.dheripu.fitnutrition.repository.FitnessRepository
+import sheridan.dheripu.fitnutrition.repository.ProfileRepository
 import sheridan.dheripu.fitnutrition.repository.StepEntry
 import sheridan.dheripu.fitnutrition.repository.StepsRepository
 import sheridan.dheripu.fitnutrition.repository.WorkoutRepository
 import sheridan.dheripu.fitnutrition.repository.dateKey
 import java.util.Calendar
+import kotlin.math.roundToInt
 
-// estimate value
-private const val CALORIES_PER_MINUTE = 5
 data class StepsUiState(
     val entries: List<StepEntry> = emptyList(),
     val isLoading: Boolean = false,
@@ -46,6 +47,10 @@ class FitnessViewModel : ViewModel() {
     private val repository = FitnessRepository()
     private val workoutRepository = WorkoutRepository()
     private val stepsRepository = StepsRepository()
+
+    private val profileRepository = ProfileRepository()
+    private var profileListener: ListenerRegistration? = null
+    var weightKg by mutableStateOf<Double?>(null)
     val myWorkouts = mutableStateOf<List<WorkoutItem>>(emptyList())
 
     var exercises = mutableStateOf<List<Exercise>>(emptyList())
@@ -56,7 +61,7 @@ class FitnessViewModel : ViewModel() {
     var selectedTab by mutableIntStateOf(0)
     private val days get() = if (selectedTab == 0) 7 else 30
 
-    val workoutStats by derivedStateOf { buildWorkoutStats(myWorkouts.value, days) }
+    val workoutStats by derivedStateOf { buildWorkoutStats(myWorkouts.value, days, weightKg) }
     val stepsStats by derivedStateOf { buildStepsStats(stepsState.entries, days) }
 
     val trend by derivedStateOf {
@@ -70,6 +75,7 @@ class FitnessViewModel : ViewModel() {
 
     init {
         loadWorkouts()
+        loadWeight()
     }
     fun loadWorkouts() {
         val uid = AuthManager.currentUser?.uid ?:return
@@ -89,6 +95,16 @@ class FitnessViewModel : ViewModel() {
         )
     }
 
+    private fun loadWeight() {
+        val uid = AuthManager.currentUser?.uid ?: return
+        profileListener = profileRepository.observeProfile(
+            userId = uid,
+            onProfileChanged = { profile ->
+                weightKg = profile?.weight?.toString()?.toDoubleOrNull()
+            },
+            onError = {}
+        )
+    }
     fun fetchExercisesByBodyPart(bodyPart: String) {
         repository.getExercisesByBodyPart (
             bodyPart = bodyPart,
@@ -155,9 +171,14 @@ class FitnessViewModel : ViewModel() {
             else -> "Total duration is the same as last $periodName."
         }
     }
+
+    override fun onCleared() {
+        profileListener?.remove()
+        super.onCleared()
+    }
 }
 
-fun buildWorkoutStats(workouts: List<WorkoutItem>, days: Int): WorkoutStats {
+fun buildWorkoutStats(workouts: List<WorkoutItem>, days: Int, weightKg: Double?): WorkoutStats {
     val windowStart = startOfDayDaysAgo(days - 1)
     val previousStart = startOfDayDaysAgo(days * 2 - 1)
 
@@ -171,7 +192,9 @@ fun buildWorkoutStats(workouts: List<WorkoutItem>, days: Int): WorkoutStats {
         totalWorkouts = current.size,
         totalMinutes = totalMinutes,
         avgMinutes = if (current.isEmpty()) 0 else totalMinutes / current.size,
-        totalCalories = totalMinutes * CALORIES_PER_MINUTE,
+        totalCalories = current.sumOf {
+            CalorieEstimator.estimate(it.exercise.bodyPart, it.time, weightKg)
+        },
         previousMinutes = previousMinutes,
         topMuscles = current.map { it.exercise.target }.topCounts(),
         topExercises = current.map { it.exercise.name }.topCounts()
@@ -216,5 +239,21 @@ private fun startOfDayDaysAgo(daysAgo: Int): Long = Calendar.getInstance().run {
     set(Calendar.MILLISECOND, 0)
     add(Calendar.DAY_OF_YEAR, -daysAgo)
     timeInMillis
+}
+
+object CalorieEstimator {
+    private const val DEFAULT_WEIGHT_KG = 70.0
+    // MET values taken from this site : https://pacompendium.com/adult-compendium/
+    private fun metFor(bodyPart: String): Double = when (bodyPart.lowercase()) {
+        "cardio" -> 6.0
+        "waist" -> 3.8
+        "upper legs", "lower legs" -> 5.0
+        else -> 3.5
+    }
+
+    fun estimate(bodyPart: String,minutes: Int, weightKg: Double?): Int{
+        val kg = if (weightKg != null && weightKg >0) weightKg else DEFAULT_WEIGHT_KG
+        return (metFor(bodyPart) * kg * minutes / 60.0).roundToInt()
+    }
 }
 

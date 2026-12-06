@@ -123,7 +123,7 @@ private fun WorkoutSection(stats: WorkoutStats, trend: String) {
     }
     Row(modifier = Modifier.fillMaxWidth()) {
         InfoCard("Avg Duration", "${stats.avgMinutes}", "min", Modifier.weight(1f))
-        InfoCard("Calories Burnt", "${stats.totalCalories}", "kcal", Modifier.weight(1f))
+        InfoCard("Est. Calories Burnt", "${stats.totalCalories}", "kcal", Modifier.weight(1f))
     }
 
     if (trend.isNotEmpty()) {

@@ -58,7 +58,7 @@ fun HomeScreen(
 
     // Derive the dashboard values directly from the observable sources. This avoids
     // retaining the initial empty totals while Firestore restores cached records.
-    val todayWorkouts = buildWorkoutStats(workouts, 1)
+    val todayWorkouts = buildWorkoutStats(workouts, 1, fitnessViewModel.weightKg)
     val todaySteps = buildStepsStats(stepsState.entries, 1)
     val todayCaloriesIn = nutritionState.logs.todayCalorieIntake()
 
