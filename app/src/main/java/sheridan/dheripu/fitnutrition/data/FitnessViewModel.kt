@@ -43,6 +43,13 @@ data class StepsStats(
     val average: Int,
     val max: Int
 )
+
+data class StepsForecast(
+    val nextDays: List<Int>,
+    val predictedTotal: Int,
+    val predictedAverage: Int,
+    val trendPerDay: Int
+)
 class FitnessViewModel : ViewModel() {
     private val repository = FitnessRepository()
     private val workoutRepository = WorkoutRepository()
@@ -63,6 +70,8 @@ class FitnessViewModel : ViewModel() {
 
     val workoutStats by derivedStateOf { buildWorkoutStats(myWorkouts.value, days, weightKg) }
     val stepsStats by derivedStateOf { buildStepsStats(stepsState.entries, days) }
+
+    val stepsForecast by derivedStateOf { buildStepsForecast(buildStepsStats(stepsState.entries, 28).days) }
 
     val trend by derivedStateOf {
         trendText(
@@ -220,6 +229,33 @@ fun buildStepsStats(entries: List<StepEntry>, days: Int): StepsStats {
         total = total,
         average = if (loggedDays > 0) total / loggedDays else 0,
         max = maxOf(dailySteps.maxOf { it.steps }, 1)
+    )
+}
+
+fun buildStepsForecast(days:List <DaySteps>, horizon: Int = 7, minLoggedDays: Int=7): StepsForecast?{
+    val points = days.mapIndexedNotNull { i, d ->
+        if (d.steps > 0) i to d.steps else null
+    }
+    if (points.size < minLoggedDays) return null
+
+    val n = points.size
+    val meanX = points.sumOf { it.first.toDouble() } / n
+    val meanY = points.sumOf { it.second.toDouble() } / n
+    val sxx = points.sumOf { (it.first - meanX) * (it.first - meanX)}
+    val sxy = points.sumOf { (it.first - meanX) * (it.second - meanY)}
+
+    val slope = if (sxx == 0.0) 0.0 else sxy /sxx
+    val intercept = meanY - slope * meanX
+
+    val predictions = (days.size until days.size + horizon).map { x ->
+        (intercept + slope * x).roundToInt().coerceAtLeast(0)
+    }
+
+    return StepsForecast(
+        nextDays = predictions,
+        predictedTotal = predictions.sum(),
+        predictedAverage = predictions.sum() / horizon,
+        trendPerDay = slope.roundToInt()
     )
 }
 
