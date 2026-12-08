@@ -151,6 +151,60 @@ class SemanticMatchTest {
         assertEquals(0.0, match(1), 1e-9)
     }
 
+    @Test
+    fun `near identical similarities stay near each other instead of being stretched to 0 and 1`() {
+        // Two items the model rates 0.900 and 0.901 alike: noise, not a preference.
+        val vectors = mapOf(
+            "goal" to floatArrayOf(1f, 0f),
+            "a" to unitAt(0.900),
+            "b" to unitAt(0.901)
+        )
+        val scorer = requireNotNull(
+            TasteScorer.create(
+                { vectors[it] }, RecommendationType.MEAL, "goal", UserPreferenceProfile()
+            )
+        )
+
+        val scores = scorer.scoreAll(mapOf("1" to "a", "2" to "b"))
+
+        assertTrue(scores.toString(), scores.values.all { it < 0.1 })
+    }
+
+    @Test
+    fun `if the model fails on any item the feature is dropped for the whole batch`() {
+        // Reason: an item with no semantic score would count as 0 and lose to the rest.
+        val vectors = mapOf(
+            "goal" to floatArrayOf(1f, 0f),
+            "a" to floatArrayOf(1f, 0f),
+            "b" to floatArrayOf(0f, 1f)
+        )
+        val scorer = requireNotNull(
+            TasteScorer.create(
+                { vectors[it] }, RecommendationType.MEAL, "goal", UserPreferenceProfile()
+            )
+        )
+
+        assertTrue(scorer.scoreAll(mapOf("1" to "a", "2" to "b", "3" to "missing")).isEmpty())
+    }
+
+    @Test
+    fun `a model that cannot load at all does not stop the meal engine`() {
+        val engine = MealRecommendationEngine(
+            zone = ZoneOffset.UTC,
+            embedder = { throw UnsatisfiedLinkError("no native library") }
+        )
+
+        val result = engine.recommend(
+            mealContext(), listOf(recipe(1, "Soup", listOf("water"))), UserPreferenceProfile(), NOW
+        )
+
+        assertEquals(1, result.recommendations.size)
+    }
+
+    /** A unit vector whose cosine with (1, 0) is [cosine]. */
+    private fun unitAt(cosine: Double) =
+        floatArrayOf(cosine.toFloat(), Math.sqrt(1 - cosine * cosine).toFloat())
+
     private fun mealContext() = MealRecommendationContext(
         fitnessGoal = "Muscle Gain",
         dailyCalorieTarget = 1800,

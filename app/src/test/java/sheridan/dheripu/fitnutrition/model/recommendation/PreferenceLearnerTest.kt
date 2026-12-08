@@ -169,6 +169,24 @@ class PreferenceLearnerTest {
         )
     }
 
+    @Test
+    fun aLongWorkoutHistoryDoesNotCrowdOutMealTasteExamples() {
+        val workouts = (1..40).map {
+            RecommendationFeedback(
+                itemId = "w$it",
+                type = RecommendationType.WORKOUT,
+                action = FeedbackAction.COMPLETED,
+                tags = listOf("chest"),
+                createdAt = NOW - it
+            )
+        }
+        val meal = event(FeedbackAction.ACCEPTED, "m", "salmon", createdAt = NOW - 1_000)
+
+        val profile = PreferenceLearner.build(workouts + meal, nowMillis = NOW)
+
+        assertTrue(profile.tasteExamples.any { it.type == RecommendationType.MEAL })
+    }
+
     private companion object {
         const val NOW = 1_792_944_000_000L
     }
