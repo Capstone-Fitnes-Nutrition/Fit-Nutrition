@@ -25,7 +25,20 @@ data class TasteExample(
  * bowl" does nothing for an unseen "tuna poke". Sentence embeddings place those close together,
  * and the goal text gives a new user a signal before any feedback exists.
  */
-class SemanticMatcher(private val embedder: TextEmbedder) {
+class SemanticMatcher(embedder: TextEmbedder) {
+
+    /**
+     * Reason: a phone whose CPU has no build of the native library throws a LinkageError, an
+     * Error rather than an Exception, which the ViewModel's error handling would not catch.
+     * Treating it as "no answer" keeps recommendations working without the AI feature.
+     */
+    private val embedder = TextEmbedder { text ->
+        try {
+            embedder.embed(text)
+        } catch (error: LinkageError) {
+            null
+        }
+    }
 
     /** The user's taste as one unit vector, or null when the model returns nothing. */
     fun taste(goalText: String, examples: List<TasteExample>): FloatArray? {
@@ -102,25 +115,30 @@ internal class TasteScorer private constructor(
     private val taste: FloatArray
 ) {
     /**
-     * Similarity of each item's text to the taste, rescaled so the closest item in this batch
-     * scores 1 and the furthest 0.
+     * Similarity of each item's text to the taste, rescaled within this batch: the furthest
+     * item scores 0, and the closest scores 1 only when the gap is at least [MIN_RANGE].
      *
      * Reason: the sentence model rates almost any two food or exercise texts 0.8 to 0.9 alike,
-     * so the raw cosine barely moves a weighted total. What carries information is the order
-     * within the batch. When every item is equally close the feature is left out.
+     * so the raw cosine barely moves a weighted total, and the order within the batch is what
+     * carries information. Stretching any gap to the full 0..1 would also stretch noise: two
+     * items 0.001 apart would swing a fifth of the score. Dividing by at least [MIN_RANGE]
+     * keeps a tiny gap tiny.
+     *
+     * All or nothing: if the model fails on any item the feature is dropped for the batch,
+     * since a missing score would count as zero and rank that item down for no reason.
      */
     fun scoreAll(textsById: Map<String, String>): Map<String, Double> {
-        val raw = textsById.mapNotNull { (id, text) ->
-            matcher.similarity(taste, text)?.let { id to it }
-        }.toMap()
+        val raw = textsById.mapValues { (_, text) ->
+            matcher.similarity(taste, text) ?: return emptyMap()
+        }
         val low = raw.values.minOrNull() ?: return emptyMap()
-        val spread = raw.values.max() - low
-        if (spread < MIN_SPREAD) return emptyMap()
-        return raw.mapValues { (_, value) -> (value - low) / spread }
+        val range = maxOf(raw.values.max() - low, MIN_RANGE)
+        return raw.mapValues { (_, value) -> (value - low) / range }
     }
 
     companion object {
-        private const val MIN_SPREAD = 1e-6
+        /** Raw cosine gap that counts as a full-strength difference between two items. */
+        private const val MIN_RANGE = 0.05
 
         fun create(
             embedder: TextEmbedder?,

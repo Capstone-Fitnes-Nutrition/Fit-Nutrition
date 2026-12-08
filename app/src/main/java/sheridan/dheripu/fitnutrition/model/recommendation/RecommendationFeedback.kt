@@ -84,6 +84,12 @@ object PreferenceLearner {
         )
     }
 
+    /**
+     * The newest reactions as text, capped per recommendation type.
+     *
+     * Reason: one cap across both types let a long run of logged workouts push every meal
+     * reaction out, leaving the meal taste to the goal text alone.
+     */
     private fun tasteExamples(events: List<RecommendationFeedback>): List<TasteExample> = events
         .sortedByDescending { it.createdAt }
         .mapNotNull { event ->
@@ -92,7 +98,9 @@ object PreferenceLearner {
                 .joinToString(", ")
             text.takeIf(String::isNotBlank)?.let { TasteExample(event.type, it, signal) }
         }
-        .take(MAX_TASTE_EXAMPLES)
+        .groupBy { it.type }
+        .values
+        .flatMap { it.take(MAX_TASTE_EXAMPLES) }
 
     /**
      * Items to hide: those whose most recent dismissal is still inside the window and has not
