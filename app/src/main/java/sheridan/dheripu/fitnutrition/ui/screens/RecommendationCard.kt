@@ -1,6 +1,8 @@
 package sheridan.dheripu.fitnutrition.ui.screens
 
 import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -8,10 +10,11 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -35,6 +38,7 @@ import sheridan.dheripu.fitnutrition.model.recommendation.MealPick
 import sheridan.dheripu.fitnutrition.model.recommendation.PrescribedExercise
 import sheridan.dheripu.fitnutrition.model.recommendation.ScoreBreakdown
 import sheridan.dheripu.fitnutrition.model.recommendation.ScoredRecommendation
+import sheridan.dheripu.fitnutrition.model.recommendation.SemanticMatcher
 
 /** One suggestion row as the card renders it, independent of meal or workout. */
 private data class SuggestionRow(
@@ -193,7 +197,7 @@ private fun SuggestionList(
 ) {
     Column(
         modifier = Modifier.padding(top = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         if (note != null || notice != null) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -293,6 +297,14 @@ private fun DismissedSection(rows: List<SuggestionRow>, onRestore: (String) -> U
     }
 }
 
+/**
+ * One suggestion as a tile of its own.
+ *
+ * Reason: the rows used to sit straight on the tinted card, each ending in a large filled
+ * button, so three suggestions stacked three heavy pills down the left edge and the card read
+ * bottom-heavy. A light tile per suggestion groups each one, and the actions are now compact
+ * text buttons at the end of the tile.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SuggestionItem(
@@ -302,80 +314,138 @@ private fun SuggestionItem(
     onDismiss: (String) -> Unit,
     onOpen: ((String) -> Unit)?
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        // Reason: the title and the figures are what the user reads to decide, so that is
-        // what opens the detail. Only meals have one to open; the workout card passes no
-        // handler and stays inert rather than offering a tap that goes nowhere.
-        val openable = if (onOpen == null) {
-            Modifier
-        } else {
-            Modifier.clickable { onOpen(row.id) }
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth().then(openable),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surface,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 2.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = row.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    text = row.metric.detail,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            SuggestionHeader(row, onOpen, Modifier.padding(end = 8.dp))
+            if (row.reasons.isNotEmpty()) {
+                FlowRow(
+                    modifier = Modifier.padding(end = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    row.reasons.forEach { reason -> ReasonTag(reason) }
+                }
             }
-            // Reason: the figure the user actually chooses on, pulled out of the run-on
-            // summary line and given the weight it was always carrying.
+            SuggestionActions(row, acceptLabel, onAccept, onDismiss)
+        }
+    }
+}
+
+@Composable
+private fun SuggestionHeader(
+    row: SuggestionRow,
+    onOpen: ((String) -> Unit)?,
+    modifier: Modifier = Modifier
+) {
+    // Reason: the title and the figures are what the user reads to decide, so that is
+    // what opens the detail. Only meals have one to open; the workout card passes no
+    // handler and stays inert rather than offering a tap that goes nowhere.
+    val openable = if (onOpen == null) Modifier else Modifier.clickable { onOpen(row.id) }
+    Row(
+        modifier = modifier.fillMaxWidth().then(openable),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = row.metric.lead,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary,
-                textAlign = TextAlign.End
+                text = row.title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = row.metric.detail,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 2.dp)
             )
         }
-        if (row.reasons.isNotEmpty()) {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                row.reasons.forEach { reason -> ReasonTag(reason) }
+        // Reason: the figure the user actually chooses on, pulled out of the run-on
+        // summary line and given the weight it was always carrying.
+        Text(
+            text = row.metric.lead,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.primary,
+            textAlign = TextAlign.End
+        )
+    }
+}
+
+@Composable
+private fun SuggestionActions(
+    row: SuggestionRow,
+    acceptLabel: String,
+    onAccept: (String) -> Unit,
+    onDismiss: (String) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.End,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (row.handled) {
+            Text(
+                text = "Logged",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp)
+            )
+        } else {
+            TextButton(onClick = { onDismiss(row.id) }) {
+                Text("Not for me", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-        }
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (row.handled) {
-                Text(
-                    text = "Logged",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            } else {
-                FilledTonalButton(onClick = { onAccept(row.id) }) { Text(acceptLabel) }
-                TextButton(onClick = { onDismiss(row.id) }) { Text("Not for me") }
+            TextButton(onClick = { onAccept(row.id) }) {
+                Text(acceptLabel, fontWeight = FontWeight.SemiBold)
             }
         }
     }
 }
 
-/** A single reason the engine gave, shown as a tag rather than a bulleted line. */
+/**
+ * A single reason the engine gave, shown as a quiet tag. The on-device AI match gets the
+ * green container and a sparkle so it can be picked out among the rule-based reasons.
+ */
 @Composable
 private fun ReasonTag(reason: String) {
+    val isAiMatch = reason == SemanticMatcher.REASON
     Surface(
         shape = RoundedCornerShape(8.dp),
-        color = MaterialTheme.colorScheme.secondaryContainer
+        color = if (isAiMatch) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant
+        }
     ) {
-        Text(
-            text = reason,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSecondaryContainer,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-        )
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            if (isAiMatch) {
+                Icon(
+                    imageVector = Icons.Default.AutoAwesome,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(14.dp)
+                )
+            }
+            Text(
+                text = reason,
+                style = MaterialTheme.typography.labelMedium,
+                color = if (isAiMatch) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                }
+            )
+        }
     }
 }
 
