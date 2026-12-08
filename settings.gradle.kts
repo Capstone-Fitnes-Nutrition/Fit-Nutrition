@@ -21,3 +21,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "FitNutrition"
 include(":app")
+// Debug-only stand-in for a watch's companion app. See demo-wearable/README.md.
+include(":demo-wearable")
