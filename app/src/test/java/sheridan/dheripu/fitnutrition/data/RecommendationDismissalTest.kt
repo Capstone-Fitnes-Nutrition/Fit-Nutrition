@@ -77,7 +77,7 @@ class RecommendationDismissalTest {
 
     @Test
     fun `a dismissal sticks even when the feedback write fails`() = runTest(dispatcher) {
-        // Reason: suppression used to depend entirely on reading the dismissal back out of the
+        // Suppression used to depend entirely on reading the dismissal back out of the
         // feedback log, so a failed write silently handed the suggestion straight back.
         source.feedbackError = IllegalStateException("offline")
         val viewModel = viewModel()
@@ -250,7 +250,7 @@ class RecommendationDismissalTest {
             )
         )
 
-        // Reason: two candidates against the engine's top-three cut, so every eligible recipe is
+        // Two candidates against the engine's top-three cut, so every eligible recipe is
         // shown. A longer list would let a restored recipe be ranked out rather than suppressed,
         // and the test could not tell the two apart.
         override suspend fun recipeCandidates(filters: RecipeFilters): List<Recipe> =

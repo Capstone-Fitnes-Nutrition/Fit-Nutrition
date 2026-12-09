@@ -1,6 +1,6 @@
 package sheridan.dheripu.fitnutrition.model
 
-/** Shared, provider-independent context and request/response contracts for recommendation work. */
+/** Data the recommendation engines take in and give back. */
 data class MealRecommendationContext(
     val fitnessGoal: String?,
     val dailyCalorieTarget: Int?,
@@ -16,7 +16,7 @@ data class MealHistoryItem(
     val calories: Int,
     val proteinGrams: Double,
     val loggedAtEpochMillis: Long,
-    /** 0 when the meal was logged by hand rather than from a recipe. */
+    /** 0 if the meal was typed in by hand. */
     val recipeId: Int = 0
 )
 
@@ -48,20 +48,9 @@ data class RecommendationResponse<T>(
     val schemaVersion: Int = 1,
     val recommendations: List<T>,
     val rationale: String,
-    /**
-     * Something the user should know even though suggestions were produced, such as candidates
-     * their profile excluded. Shown alongside the results; [rationale] only surfaces when there
-     * are none.
-     */
+    /** Extra note shown with the results, e.g. how many items the profile filtered out. */
     val advisory: String? = null,
-    /**
-     * The next best candidates, ranked, that did not make the shown list.
-     *
-     * Reason: dismissing a suggestion used to leave a gap, and five dismissals left none at
-     * all, with a refresh offering nothing because the same page came back and everything on
-     * it was suppressed. Keeping the remainder means a dismissal can be filled from what the
-     * engine already ranked, with no second request.
-     */
+    /** Next best items that didn't make the list, used to fill the gap when one is dismissed. */
     val reserves: List<T> = emptyList()
 )
 
@@ -91,7 +80,7 @@ sealed interface ContextPreparation<out T> {
     data class NeedsProfile(val missingFields: List<String>) : ContextPreparation<Nothing>
 }
 
-/** Builds validated sample-ready contexts; live AI integration is deliberately out of scope. */
+/** Checks the profile and builds the context the engines need. */
 object RecommendationContextFactory {
     fun meal(
         profile: User?,

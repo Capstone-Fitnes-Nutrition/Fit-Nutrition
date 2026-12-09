@@ -12,14 +12,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/**
- * Daily health metrics, one document per day at users/{uid}/healthMetrics/{yyyy-MM-dd}.
- *
- * This used to write to the Realtime Database. The project has no Realtime Database instance —
- * google-services.json carries no firebase_url and the candidate hosts answer 404 — so every
- * write went nowhere and every read came back empty. Firestore is what the rest of the app
- * already uses, and the existing rules cover this subcollection.
- */
+/** Saves and reads daily health metrics in Firestore, one doc per day. */
 class HealthRepository {
 
     private val db = FirebaseFirestore.getInstance()
@@ -28,7 +21,7 @@ class HealthRepository {
     private fun metricsCollection(userId: String) =
         db.collection("users").document(userId).collection(COLLECTION)
 
-    /** Stores one day, keyed by its date so a re-sync overwrites rather than duplicates. */
+    /** Doc id is the date, so syncing the same day again just overwrites it. */
     fun saveHealthMetrics(metrics: HealthMetrics): Flow<Result<Unit>> = callbackFlow {
         val userId = auth.currentUser?.uid ?: run {
             trySend(Result.failure(Exception("User not authenticated")))
@@ -52,10 +45,7 @@ class HealthRepository {
         awaitClose()
     }
 
-    /**
-     * Today's metrics, live. A day that has not been synced yet emits an empty day rather than
-     * an error, because "nothing recorded yet" is not a failure.
-     */
+    /** Today's metrics. Sends an empty day if nothing is saved yet. */
     fun observeHealthMetrics(): Flow<Result<HealthMetrics>> = callbackFlow {
         val userId = auth.currentUser?.uid ?: run {
             trySend(Result.failure(Exception("User not authenticated")))
@@ -80,10 +70,7 @@ class HealthRepository {
         awaitClose { registration.remove() }
     }
 
-    /**
-     * The seven most recent days, newest first. Ordered by the date key rather than the
-     * timestamp, because the key is what makes a day unique and an ISO date sorts correctly.
-     */
+    /** Last 7 saved days, newest first. */
     fun getWeeklyHealthMetrics(): Flow<Result<List<HealthMetrics>>> = callbackFlow {
         val userId = auth.currentUser?.uid ?: run {
             trySend(Result.failure(Exception("User not authenticated")))

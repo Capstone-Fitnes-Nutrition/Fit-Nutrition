@@ -10,7 +10,7 @@ import sheridan.dheripu.fitnutrition.model.User
 import sheridan.dheripu.fitnutrition.model.WorkoutItem
 import sheridan.dheripu.fitnutrition.model.WorkoutRecommendationContext
 
-/** Fetches a user's Firebase profile and history before building validated sample requests. */
+/** Loads the user's profile and history from Firestore and builds the engine context. */
 class RecommendationContextRepository(
     private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance()
 ) {

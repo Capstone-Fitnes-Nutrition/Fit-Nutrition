@@ -20,7 +20,7 @@ class WorkoutEquipmentFilterTest {
 
     @Test
     fun `a blank equipment entry does not let every exercise through`() {
-        // Reason: the match used needed.contains(owned), and contains("") is always true, so one
+        // The match used needed.contains(owned), and contains("") is always true, so one
         // empty entry in the profile passed every barbell exercise for a user who owns nothing.
         val filter = WorkoutRules.hasEquipment
 

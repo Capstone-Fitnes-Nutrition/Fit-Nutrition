@@ -78,7 +78,7 @@ fun WorkoutAnalyticsScreen(
     val selectedTab = fitnessViewModel.selectedTab
     val tabs = listOf("Weekly", "Monthly")
 
-    // Reason: the only load of the workout history was the ViewModel's init, so a workout
+    // The only load of the workout history was the ViewModel's init, so a workout
     // logged after that — from the recommendation card, which writes straight to Firestore and
     // never touches this list — was missing from the analytics until the app restarted.
     LaunchedEffect(Unit) {

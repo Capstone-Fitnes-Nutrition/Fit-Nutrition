@@ -26,8 +26,7 @@ import sheridan.dheripu.fitnutrition.data.HealthViewModel
 fun WearableScreen(padding: Modifier = Modifier) {
     val viewModel: HealthViewModel = viewModel()
 
-    // Reason: Health Connect grants arrive through an activity result, not a redirect. The
-    // contract takes the set of permissions to ask for and hands back the set granted.
+    // opens the Health Connect permission screen and gives back what was granted
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = PermissionController.createRequestPermissionResultContract()
     ) { granted -> viewModel.onPermissionResult(granted) }
@@ -40,8 +39,7 @@ fun WearableScreen(padding: Modifier = Modifier) {
     val alerts by viewModel.alerts.collectAsStateWithLifecycle()
     val weeklyMetrics by viewModel.weeklyMetrics.collectAsStateWithLifecycle()
 
-    // Reason: checkAuthentication already syncs when connected. The old version also read
-    // isAuthenticated, which is still false at first composition, so the branch never ran.
+    // this also syncs if we're already connected
     LaunchedEffect(Unit) { viewModel.checkAuthentication() }
 
     Column(
@@ -172,11 +170,7 @@ fun WearableScreen(padding: Modifier = Modifier) {
     }
 }
 
-/**
- * Switches the Health tab between Health Connect and the offline mock, so the metrics, the
- * alerts and the health-driven recommendations can be demonstrated without a watch, and on an
- * emulator where Health Connect does not exist at all.
- */
+/** Switch between Health Connect and mock data, for demos without a watch. */
 @Composable
 private fun MockDataToggle(
     enabled: Boolean,
@@ -204,9 +198,7 @@ private fun MockDataToggle(
                     modifier = Modifier.padding(top = 4.dp)
                 )
                 if (enabled) {
-                    // Reason: the panel runs on the machine holding the adb connection, not on
-                    // this device, so the address is shown to read rather than to tap. Tapping
-                    // it here would ask this device for its own localhost and find nothing.
+                    // not a link, the panel runs on the computer, not the phone
                     Text(
                         text = "Set any day from the demo panel at localhost:8777, " +
                             "on the computer running adb.",
@@ -344,9 +336,7 @@ private fun HealthMetricsSection(
             modifier = Modifier.padding(top = 8.dp)
         )
 
-        // Reason: seven identical tiles gave steps, sleep and activity level the same weight.
-        // Steps is the number the user opens this tab for, so it leads at display size and the
-        // rest follow as a grid.
+        // steps shown big, the rest in a grid
         LeadMetricCard(
             icon = Icons.AutoMirrored.Filled.DirectionsWalk,
             title = "Steps today",
@@ -436,7 +426,7 @@ private fun HealthMetricsSection(
     }
 }
 
-/** The one metric the tab exists to show, at display weight. */
+/** Big card for the steps. */
 @Composable
 private fun LeadMetricCard(
     icon: ImageVector,
@@ -476,8 +466,6 @@ private fun MetricCard(
     unit: String = ""
 ) {
     Card(
-        // Reason: tonal elevation rather than a drop shadow, which is how Material conveys a
-        // raised surface and the only version that holds up in the dark scheme.
         modifier = modifier.heightIn(min = 112.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceVariant,

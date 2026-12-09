@@ -6,7 +6,7 @@ import sheridan.dheripu.fitnutrition.model.RecommendationResponse
 import java.time.ZoneId
 import kotlin.math.abs
 
-/** A recipe with the portion the engine suggests and the nutrition of that portion. */
+/** A recipe with the suggested portion and its nutrition. */
 data class MealPick(
     val recipe: Recipe,
     val servings: Double,
@@ -17,9 +17,8 @@ data class MealPick(
 )
 
 /**
- * Content-based meal ranking: hard dietary filters, then weighted features (calorie fit,
- * protein fit, novelty, learned affinity), then the top three with varied dish types.
- * With an [embedder], an on-device model adds a semantic match to the user's goal and taste.
+ * Ranks recipes: dietary filters first, then a weighted score (calories, protein, novelty,
+ * learned affinity, AI match if available), then the top three with different dish types.
  */
 class MealRecommendationEngine(
     private val weights: ScoringWeights = DEFAULT_WEIGHTS,
@@ -38,8 +37,7 @@ class MealRecommendationEngine(
             .distinctBy { it.id }
             .filterNot { it.id.toString() in preferences.dismissedItemIds }
         val eligible = offered.filter { recipe -> MealRules.all.all { it.keep(context, recipe) } }
-        // Reason: the workout card already names what its filters removed. Saying the same here
-        // is what separates "your profile excluded most of this page" from a broken search.
+        // tell the user how many recipes their diet filtered out
         val advisory = (offered.size - eligible.size)
             .takeIf { it > 0 }
             ?.let { MealRules.dietaryLockMessage(context, it) }
@@ -66,12 +64,7 @@ class MealRecommendationEngine(
         val ranked = eligible
             .map { score(context, it, targets, preferences, nowMillis, semantic) }
             .ranked()
-        // Reason: grouping by dish type with no fallback put every recipe Spoonacular sent
-        // without one into a single "" group, where a cap of one per group threw all but one of
-        // them away. A recipe with no dish type is now its own group.
-        // Reason: a cap of one per dish type meant only the first pick was chosen on score.
-        // Spoonacular labels most of a page the same way, so the other two slots fell to the
-        // variety fallback and came back near-arbitrary. Two scored picks, one for variety.
+        // max 2 per dish type, recipes with no dish type each get their own group
         val picks = pickVaried(ranked, MAX_RESULTS, maxPerGroup = 2) {
             it.item.recipe.dishTypes.firstOrNull()?.lowercase()
                 ?.takeIf(String::isNotBlank)
@@ -119,7 +112,7 @@ class MealRecommendationEngine(
     private fun semanticFeature(semantic: Map<String, Double>, id: String): Map<String, Double> =
         semantic[id]?.let { mapOf(SemanticMatcher.SEMANTIC_MATCH to it) }.orEmpty()
 
-    /** What the on-device model reads for a recipe: title, dish types, diets, ingredients. */
+    /** Recipe text for the model: title, dish types, diets and ingredients. */
     private fun textOf(recipe: Recipe): String =
         buildString {
             append(recipe.title)
@@ -146,14 +139,7 @@ class MealRecommendationEngine(
     private fun calorieFit(calories: Int, target: Int): Double =
         (1.0 - abs(calories - target).toDouble() / target).coerceAtLeast(0.0)
 
-    /**
-     * Protein against the per-meal target.
-     *
-     * Reason: this used to be the ratio capped at 1, which scored a recipe carrying three
-     * times the target exactly as well as one that hit it. Protein above target is not a
-     * problem the way calories above target are, so there is a tolerance band rather than a
-     * symmetric penalty, but past it the credit does fall away.
-     */
+    /** Protein vs the per-meal target. A bit over is fine, way over starts losing points. */
     private fun proteinFit(protein: Double, target: Double): Double {
         if (target <= 0.0) return 0.0
         val ratio = protein / target
@@ -165,13 +151,7 @@ class MealRecommendationEngine(
         }
     }
 
-    /**
-     * How skewed the portion's macros are, by share of its energy.
-     *
-     * Reason: calories and protein alone rank a 700 kcal plate of mostly fat level with a
-     * balanced one. A recipe missing macro data scores neutral rather than zero, so a gap in
-     * Spoonacular's nutrition is not read as a bad meal.
-     */
+    /** Penalises meals that are mostly fat. Missing macro data scores neutral. */
     private fun macroBalance(pick: MealPick): Double {
         val energy = pick.proteinGrams * KCAL_PER_GRAM_PROTEIN +
             pick.carbohydratesGrams * KCAL_PER_GRAM_CARB +
@@ -187,9 +167,7 @@ class MealRecommendationEngine(
         recipe: Recipe,
         nowMillis: Long
     ): Double {
-        // Reason: matching on the title alone missed a repeat whenever the logged name differed
-        // at all from the recipe title. The recipe id is the reliable match; the title is the
-        // fallback for meals the user typed in by hand.
+        // match by recipe id, or by name for meals typed in by hand
         val lastEaten = context.recentMeals
             .filter {
                 (it.recipeId != 0 && it.recipeId == recipe.id) ||
@@ -210,9 +188,6 @@ class MealRecommendationEngine(
         targets: MealTargets,
         hasHistory: Boolean
     ): List<String> = buildList {
-        // Reason: these sit beside the portion and the calories the card already shows, so a
-        // reason that repeats either of those numbers buys the reader nothing. Each one says
-        // what the figures do not.
         val semantic = features[SemanticMatcher.SEMANTIC_MATCH] ?: 0.0
         if (semantic >= SemanticMatcher.REASON_THRESHOLD) add(SemanticMatcher.REASON)
         if ((features[LEARNED_AFFINITY] ?: 0.0) >= 0.3) add("Like your past picks")
@@ -250,10 +225,10 @@ class MealRecommendationEngine(
         private const val MAX_REASONS = 3
         private const val MAX_INGREDIENTS_IN_TEXT = 12
 
-        /** Protein up to this multiple of the target still scores full marks. */
+        // up to 1.5x the protein target still gets full marks
         private const val OVER_PROTEIN_TOLERANCE = 1.5
 
-        /** Fat may supply this share of a meal's energy before the score starts falling. */
+        // fat can be 40% of the calories before the score drops
         private const val FAT_SHARE_TARGET = 0.40
         private const val NEUTRAL_BALANCE = 0.5
         private const val KCAL_PER_GRAM_PROTEIN = 4.0

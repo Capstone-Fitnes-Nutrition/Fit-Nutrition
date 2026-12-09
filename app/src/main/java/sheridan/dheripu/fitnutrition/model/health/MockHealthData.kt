@@ -6,22 +6,16 @@ import kotlin.math.abs
 import kotlin.random.Random
 
 /**
- * Realistic fake daily metrics, so the Health tab, the alert rules and the health-driven parts
- * of the recommendation engine can be exercised without a watch or Health Connect.
- *
- * Deterministic: the same date always produces the same day, so a test can assert on it and a
- * demo looks the same twice. Weekends are more active than weekdays and one day in seven sleeps
- * badly, which is what makes the BR4 sleep streak and the BR5 heart-rate rules reachable.
+ * Generates fake but realistic health days. The same date always gives the same numbers,
+ * so tests can check them. Weekends have more steps and every 7th night is poor sleep.
  */
 object MockHealthData {
 
-    /** [days] days ending on [endDate], most recent first. */
     fun recentDays(endDate: LocalDate, days: Int): List<HealthMetrics> =
         (0 until days).map { day(endDate.minusDays(it.toLong())) }
 
     fun day(date: LocalDate): HealthMetrics {
-        // Reason: seeding from the epoch day makes every field for a given date reproducible
-        // without storing anything, so a mock day survives a reinstall and a test can hard-code it.
+        // seed with the date so the same day always comes out the same
         val random = Random(date.toEpochDay())
         val weekend = date.dayOfWeek.value >= SATURDAY
         val baseSteps = if (weekend) WEEKEND_BASE_STEPS else WEEKDAY_BASE_STEPS

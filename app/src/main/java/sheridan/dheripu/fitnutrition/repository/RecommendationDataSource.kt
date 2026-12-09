@@ -20,20 +20,16 @@ typealias MealPreparation = ContextPreparation<RecommendationRequest<MealRecomme
 typealias WorkoutPreparation =
     ContextPreparation<RecommendationRequest<WorkoutRecommendationContext>>
 
-/**
- * Everything the recommendation flow reads or writes. Failures are thrown as exceptions so
- * the ViewModel decides which ones are fatal and which degrade gracefully.
- */
+/** Everything the recommendation screen reads or writes. Errors are thrown as exceptions. */
 interface RecommendationDataSource {
     suspend fun mealContext(userId: String): MealPreparation
     suspend fun workoutContext(userId: String): WorkoutPreparation
     suspend fun recipeCandidates(filters: RecipeFilters): List<Recipe>
     suspend fun exerciseCandidates(bodyPart: String): List<Exercise>
 
-    /** Exercises that use [equipment], for when the body part pages hold nothing usable. */
     suspend fun exercisesForEquipment(equipment: String): List<Exercise>
 
-    /** Today's synced activity level, or null when no health data was synced today. */
+    /** Today's synced activity level, or null if nothing synced today. */
     suspend fun latestActivityLevel(): String?
     suspend fun recentFeedback(userId: String): List<RecommendationFeedback>
     suspend fun recordFeedback(userId: String, events: List<RecommendationFeedback>)
@@ -43,7 +39,7 @@ interface RecommendationDataSource {
 
 class RecommendationDataException(message: String) : Exception(message)
 
-/** Adapts the callback-based repositories to [RecommendationDataSource]. */
+/** Wraps the callback-based repositories as suspend functions. */
 class FirebaseRecommendationDataSource(
     private val contextRepository: RecommendationContextRepository =
         RecommendationContextRepository(),

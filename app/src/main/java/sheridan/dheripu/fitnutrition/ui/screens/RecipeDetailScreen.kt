@@ -139,7 +139,7 @@ fun RecipeDetailScreen(
         }
         // Success state - show recipe
         else {
-            // Reason: smart-casting the delegated state value into a local is what removes the
+            // Smart-casting the delegated state value into a local is what removes the
             // two non-null assertions; the delegate can change between the check and the read.
             recipe?.let { loadedRecipe ->
                 RecipeDetailContent(
