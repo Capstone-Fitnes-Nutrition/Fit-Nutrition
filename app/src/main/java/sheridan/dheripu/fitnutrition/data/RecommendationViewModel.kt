@@ -14,6 +14,7 @@ import kotlinx.coroutines.launch
 import sheridan.dheripu.fitnutrition.AuthManager
 import sheridan.dheripu.fitnutrition.model.ContextPreparation
 import sheridan.dheripu.fitnutrition.model.Exercise
+import sheridan.dheripu.fitnutrition.model.WorkoutRecommendationContext
 import sheridan.dheripu.fitnutrition.model.MealRecommendationContext
 import sheridan.dheripu.fitnutrition.model.NutritionLog
 import sheridan.dheripu.fitnutrition.model.RecipeFilters
@@ -105,7 +106,10 @@ class RecommendationViewModel(
                 )
                 val raisedBySync = syncedLevel != null && level != profileContext.activityLevel
                 val context = profileContext.copy(activityLevel = level)
-                val candidates = exercisesFor(WorkoutTargetPlanner.bodyPartsFor(context))
+                val candidates = withEquipmentFallback(
+                    context,
+                    exercisesFor(WorkoutTargetPlanner.bodyPartsFor(context))
+                )
                 val preferences = preferencesFor(userId)
                 val response = withContext(rankingDispatcher) {
                     workoutEngine.recommend(context, candidates, preferences, clock())
@@ -373,6 +377,24 @@ class RecommendationViewModel(
             )
         }
         return loaded.flatten()
+    }
+
+    /**
+     * Adds exercises found by the user's own equipment when none of the body part pages has
+     * one that passes the hard rules. Each fallback fetch may fail on its own.
+     */
+    private suspend fun withEquipmentFallback(
+        context: WorkoutRecommendationContext,
+        candidates: List<Exercise>
+    ): List<Exercise> {
+        val usable = candidates.any { exercise ->
+            WorkoutRules.all.all { rule -> rule.keep(context, exercise) }
+        }
+        if (usable) return candidates
+        val extra = WorkoutRules.fallbackEquipment(context).flatMap { equipment ->
+            attempt { dataSource.exercisesForEquipment(equipment) }.orEmpty()
+        }
+        return candidates + extra
     }
 
     /**

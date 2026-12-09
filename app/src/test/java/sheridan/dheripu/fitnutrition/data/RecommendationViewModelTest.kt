@@ -225,6 +225,33 @@ class RecommendationViewModelTest {
     }
 
     @Test
+    fun workoutFallsBackToOwnedEquipmentWhenBodyPartPagesAreAllBarbells() =
+        runTest(dispatcher) {
+            source.bodyPartPage = { part ->
+                listOf(Exercise("$part-bb", "$part barbell move", part, "", emptyList(), "barbell"))
+            }
+            val viewModel = viewModel()
+
+            viewModel.loadWorkout()
+            advanceUntilIdle()
+
+            val state = viewModel.state.value as RecommendationUiState.Workout
+            assertEquals(listOf("body weight", "dumbbell"), source.equipmentAsked)
+            assertTrue(state.items.isNotEmpty())
+            assertTrue(state.items.none { it.item.exercise.equipment == "barbell" })
+        }
+
+    @Test
+    fun workoutSkipsEquipmentFallbackWhenBodyPartPagesAreUsable() = runTest(dispatcher) {
+        val viewModel = viewModel()
+
+        viewModel.loadWorkout()
+        advanceUntilIdle()
+
+        assertTrue(source.equipmentAsked.isEmpty())
+    }
+
+    @Test
     fun workoutSurvivesOneBodyPartFailing() = runTest(dispatcher) {
         source.failingBodyParts = setOf("chest")
         val viewModel = viewModel()
@@ -309,7 +336,18 @@ class RecommendationViewModelTest {
             return listOf(recipe(1, 600.0), recipe(2, 450.0)) + extraRecipes
         }
 
+        var bodyPartPage: ((String) -> List<Exercise>)? = null
+        val equipmentAsked = mutableListOf<String>()
+
+        override suspend fun exercisesForEquipment(equipment: String): List<Exercise> {
+            equipmentAsked += equipment
+            return listOf(
+                Exercise("eq-$equipment", "$equipment move", "waist", "", emptyList(), equipment)
+            )
+        }
+
         override suspend fun exerciseCandidates(bodyPart: String): List<Exercise> {
+            bodyPartPage?.let { return it(bodyPart) }
             if (bodyPart in failingBodyParts) throw IllegalStateException("down")
             return listOf(
                 Exercise("$bodyPart-1", "$bodyPart body weight move", bodyPart, "", emptyList(),

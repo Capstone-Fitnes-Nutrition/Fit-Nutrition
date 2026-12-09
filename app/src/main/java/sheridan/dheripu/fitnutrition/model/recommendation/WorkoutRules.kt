@@ -110,6 +110,19 @@ internal object WorkoutRules {
         else -> profile
     }
 
+    /**
+     * The equipment to search by when no body part candidate passes the hard rules: body
+     * weight, plus what the user owns. "Full gym" adds dumbbells, the most common gear a gym
+     * user can do at an intermediate level.
+     */
+    fun fallbackEquipment(context: WorkoutRecommendationContext): List<String> {
+        val owned = context.availableEquipment
+            .map(::singular)
+            .filter { it.length > 1 }
+            .map { if (it.contains("gym") || it == "all") "dumbbell" else it }
+        return (listOf("body weight") + owned).distinct()
+    }
+
     /** Maps both the profile wording and the synced activity levels onto 1..4. */
     fun activityScore(level: String?): Int {
         val normalized = level.orEmpty().lowercase()
