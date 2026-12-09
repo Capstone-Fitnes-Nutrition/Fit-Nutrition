@@ -5,7 +5,7 @@ import sheridan.dheripu.fitnutrition.model.Recipe
 import java.time.Instant
 import java.time.ZoneId
 
-/** Hard meal rules and per-meal targets (business rules BR1, BR2 and BR3). */
+/** Meal filters and per-meal targets (BR1, BR2, BR3). */
 internal object MealRules {
     private val restrictionTerms = mapOf(
         "dairy" to listOf("milk", "cheese", "butter", "cream", "yogurt"),
@@ -15,7 +15,7 @@ internal object MealRules {
         "shellfish" to listOf("shrimp", "prawn", "crab", "lobster")
     )
 
-    /** BR2: a recipe must not contain anything the user is allergic to or avoids. */
+    /** BR2: no ingredients the user is allergic to or avoids. */
     val respectsRestrictions = MealFilter { context, recipe ->
         val text = (listOf(recipe.title) + recipe.extendedIngredients.map { it.name })
             .joinToString(" ")
@@ -26,7 +26,7 @@ internal object MealRules {
         }
     }
 
-    /** BR2: a recipe must fit the user's dietary preference. Unknown preferences pass. */
+    /** BR2: must match the diet preference. Unknown preferences let everything through. */
     val matchesPreference = MealFilter { context, recipe ->
         val diets = recipe.diets.map { it.lowercase() }
         fun hasAny(vararg labels: String) = diets.any { diet -> labels.any { diet.contains(it) } }
@@ -39,7 +39,7 @@ internal object MealRules {
         }
     }
 
-    /** Recipes without calorie data cannot be portioned, so they are skipped. */
+    /** Skip recipes with no calorie data since we can't portion them. */
     val hasNutrition = MealFilter { _, recipe ->
         (recipe.caloriesPerServing() ?: 0.0) > 0.0
     }
@@ -47,13 +47,8 @@ internal object MealRules {
     val all = listOf(hasNutrition, matchesPreference, respectsRestrictions)
 
     /**
-     * The restrictions the user typed, mapped onto the fixed vocabulary Spoonacular accepts for
-     * its `intolerances` parameter.
-     *
-     * Reason: the hard filter runs locally over one page of results, so a page that is mostly
-     * dairy leaves almost nothing to rank. Excluding server side means the page comes back
-     * usable in the first place. Anything outside the vocabulary is dropped here and still
-     * caught by [respectsRestrictions] locally.
+     * Maps the user's restrictions to Spoonacular's `intolerances` values so the API filters
+     * too. Anything it doesn't know is still caught by [respectsRestrictions].
      */
     fun spoonacularIntolerances(restrictions: List<String>): List<String> = restrictions
         .filter(String::isNotBlank)
@@ -75,10 +70,7 @@ internal object MealRules {
         "wheat" to "Wheat"
     )
 
-    /**
-     * Explains that the dietary rules dropped [blockedCount] of the recipes that came back.
-     * Without this the filters are invisible and a short list looks like a bug.
-     */
+    /** Message saying how many recipes the diet rules removed. */
     fun dietaryLockMessage(context: MealRecommendationContext, blockedCount: Int): String {
         val reasons = buildList {
             context.dietaryPreference
@@ -100,8 +92,8 @@ internal object MealRules {
     const val NO_PREFERENCE = "No preference"
 
     /**
-     * BR1: the calorie and protein target for the next meal. Uses the profile targets, or a
-     * goal-based default, and never aims above what is left of today's calories.
+     * BR1: calorie and protein target for the next meal, from the profile or the goal.
+     * Never more than the calories left for today.
      */
     fun targets(context: MealRecommendationContext, nowMillis: Long, zone: ZoneId): MealTargets {
         val goal = context.fitnessGoal.orEmpty().lowercase()
@@ -130,7 +122,7 @@ internal object MealRules {
         )
     }
 
-    /** BR3: servings that bring the recipe closest to the target, in half-serving steps. */
+    /** BR3: servings closest to the target, in steps of half a serving. */
     fun servingsFor(caloriesPerServing: Double, targetCalories: Int): Double {
         val halves = Math.round(targetCalories / caloriesPerServing * 2)
         return (halves / 2.0).coerceIn(MIN_SERVINGS, MAX_SERVINGS)

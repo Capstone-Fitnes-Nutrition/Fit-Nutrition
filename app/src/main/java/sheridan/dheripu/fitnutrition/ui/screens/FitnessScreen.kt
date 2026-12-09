@@ -59,9 +59,9 @@ import java.util.Locale
 @Composable
 fun FitnessScreen(
     padding: Modifier = Modifier,
-    // Reason: keyed by user so a sign-out does not leave the previous account's workouts on screen.
+    // Keyed by user so a sign-out does not leave the previous account's workouts on screen.
     viewModel: FitnessViewModel = viewModel(key = AuthManager.currentUser?.uid ?: "guest"),
-    // Reason: keyed so the workout card does not share state with the meal card on Nutrition.
+    // Keyed so the workout card does not share state with the meal card on Nutrition.
     recommendationViewModel: RecommendationViewModel = viewModel(key = "workout-recommendations"),
     onNavigateToProfile: () -> Unit,
     onNavigateToWorkoutAnalytics: () -> Unit
@@ -78,7 +78,7 @@ fun FitnessScreen(
     var stepsInput by remember { mutableStateOf("") }
     var stepsMessage by remember { mutableStateOf("") }
 
-    // Reason: one scrolling list for the whole screen. With a plain Column everything below the
+    // One scrolling list for the whole screen. With a plain Column everything below the
     // recommendation card became unreachable once it filled with suggestions.
     LazyColumn(
         modifier = Modifier
@@ -467,7 +467,7 @@ private fun WholeNumberField(
     OutlinedTextField(
         value = value,
         onValueChange = { entered ->
-            // Reason: the fields were plain text, so letters went in and toIntOrNull() turned
+            // The fields were plain text, so letters went in and toIntOrNull() turned
             // them into a silent zero. Filtering here means the value is always parseable.
             onValueChange(entered.filter(Char::isDigit).take(MAX_DIGITS))
         },

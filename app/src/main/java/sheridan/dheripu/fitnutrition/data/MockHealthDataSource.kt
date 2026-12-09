@@ -10,14 +10,9 @@ import java.time.ZoneId
 import java.time.format.DateTimeParseException
 
 /**
- * Stands in for Health Connect so the Health tab, the BR4/BR5 alert rules and the
- * health-driven parts of the recommendation engine can be exercised with no watch. An
- * emulator on Android 14 or later does have Health Connect, but nothing writes steps or sleep
- * to it, so a real read there comes back empty.
- *
- * Always connected and needs no permission. A day the companion control panel has set is
- * served from [overrides]; everything else falls through to the deterministic days in
- * [MockHealthData], so tests stay reproducible while a demo stays steerable.
+ * Fake health source for the emulator and the demo, since nothing writes real data to
+ * Health Connect there. Uses a demo panel override for a day if there is one, otherwise
+ * the generated days from [MockHealthData].
  */
 class MockHealthDataSource(
     private val zone: ZoneId = ZoneId.systemDefault(),
@@ -48,7 +43,7 @@ class MockHealthDataSource(
         }
     }
 
-    /** Reason: the override is a file read, so it stays off the caller's thread. */
+    // reads a file, so do it on IO
     private suspend fun readOverride(date: String) = overrides?.let { store ->
         withContext(Dispatchers.IO) { store.overrideFor(date) }
     }

@@ -22,26 +22,15 @@ import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
 
 /**
- * Reads daily metrics from Health Connect, Android's on-device health store.
- *
- * This is where a Fitbit's data arrives now: the watch syncs to the Google Health app, which
- * writes steps, sleep, heart rate and workouts into Health Connect, and we read them from
- * there. Any other app that writes to Health Connect feeds this just the same, which is the
- * point of reading the platform store rather than one vendor's API.
- *
- * Everything is aggregated per calendar day in the device's own time zone, so a day here means
- * the same thing it means in [HealthMetrics.date] and in the Realtime Database keys.
+ * Reads daily totals from Health Connect. Any watch or app that syncs into Health Connect
+ * shows up here. Days are calendar days in the phone's time zone.
  */
 class HealthConnectDataSource(
     private val context: Context,
     private val zone: ZoneId = ZoneId.systemDefault()
 ) : HealthDataSource {
 
-    /**
-     * Created lazily, and only when the platform is actually there. [HealthConnectClient.getOrCreate]
-     * throws on a device with no provider, which is every emulator without the Health Connect
-     * app installed.
-     */
+    // getOrCreate throws if Health Connect isn't installed, so only make it when it is.
     private val client: HealthConnectClient? by lazy {
         if (!isConfigured) null else runCatching { HealthConnectClient.getOrCreate(context) }
             .onFailure { Log.w(TAG, "Health Connect unavailable: ${it.message}") }
@@ -60,10 +49,7 @@ class HealthConnectDataSource(
         HealthPermission.getReadPermission(ExerciseSessionRecord::class)
     )
 
-    /**
-     * Steps alone is enough to be useful, so a user who granted only that is connected. The
-     * other reads degrade to zero on their own.
-     */
+    // Steps permission is enough to count as connected, the rest just read as 0.
     override suspend fun isConnected(): Boolean {
         val granted = grantedPermissions() ?: return false
         return HealthPermission.getReadPermission(StepsRecord::class) in granted
@@ -92,10 +78,7 @@ class HealthConnectDataSource(
         return Result.success(metricsFrom(day, totals))
     }
 
-    /**
-     * A day Health Connect has nothing for is left out rather than stored as zeroes, so the
-     * alert rules do not read a gap as a day of no sleep.
-     */
+    // Skip empty days so the sleep alert doesn't treat a gap as zero sleep.
     override suspend fun fetchRecentDays(days: Int): List<HealthMetrics> {
         val today = LocalDate.now(zone)
         return (0 until days).mapNotNull { offset ->
@@ -104,7 +87,7 @@ class HealthConnectDataSource(
         }
     }
 
-    /** Nothing is cached here; the user revokes access in the Health Connect settings. */
+    // Nothing cached here.
     override fun disconnect() = Unit
 
     private suspend fun grantedPermissions(): Set<String>? = try {

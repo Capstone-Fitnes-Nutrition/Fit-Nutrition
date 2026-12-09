@@ -38,13 +38,12 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
         settings.getBoolean(KEY_USE_MOCK, BuildConfig.USE_MOCK_HEALTH)
     )
 
-    /** True while the Health tab is reading the offline mock instead of Health Connect. */
+    /** True when the Health tab shows mock data instead of Health Connect. */
     val useMockData: StateFlow<Boolean> = _useMockData.asStateFlow()
 
     private val source: HealthDataSource
         get() = if (_useMockData.value) mockSource else realSource
 
-    /** What the screen must ask Health Connect for before a real sync can return anything. */
     val requiredPermissions: Set<String> get() = source.requiredPermissions
 
     private val _isAuthenticated = MutableStateFlow(false)
@@ -56,7 +55,7 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
     private val _weeklyMetrics = MutableStateFlow<List<HealthMetrics>>(emptyList())
     val weeklyMetrics: StateFlow<List<HealthMetrics>> = _weeklyMetrics.asStateFlow()
 
-    /** BR4 and BR5 alerts, recomputed whenever today's or the week's metrics change. */
+    /** BR4 and BR5 alerts, updated whenever the metrics change. */
     val alerts: StateFlow<List<HealthAlert>> =
         combine(_healthMetrics, _weeklyMetrics) { today, week ->
             HealthAlertEvaluator.evaluate(today, week)
@@ -68,7 +67,6 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
     private val _errorMessage = MutableStateFlow<String?>(null)
     val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
 
-    /** False when the chosen source cannot work on this device, so the UI can say why. */
     val isHealthSourceConfigured: Boolean get() = source.isConfigured
 
     init {
@@ -76,10 +74,7 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
         checkAuthentication()
     }
 
-    /**
-     * Whether the Health tab reads the mock or a real account. Kept in SharedPreferences so the
-     * choice survives a restart, and switching resyncs straight away.
-     */
+    /** Switch between mock and real data. Saved so it stays after a restart. */
     fun setUseMockData(enabled: Boolean) {
         if (_useMockData.value == enabled) return
         settings.edit().putBoolean(KEY_USE_MOCK, enabled).apply()
@@ -89,10 +84,7 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
         checkAuthentication()
     }
 
-    /**
-     * Whether the chosen source may read data right now. For Health Connect that is a
-     * permission check, so it runs off the main thread and syncs once it comes back granted.
-     */
+    /** Checks permissions and syncs if we're allowed to read. */
     fun checkAuthentication() {
         viewModelScope.launch {
             val connected = source.isConnected()
@@ -101,10 +93,7 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    /**
-     * Called when the user comes back from the Health Connect permission sheet. Granted or
-     * not, the answer is whatever [checkAuthentication] now finds.
-     */
+    /** Called after the Health Connect permission screen closes. */
     fun onPermissionResult(granted: Set<String>) {
         if (granted.isEmpty()) {
             _errorMessage.value = "Health Connect access was not granted."
@@ -115,7 +104,7 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
         checkAuthentication()
     }
 
-    /** Syncs today, then saves and backfills the rest of the week without blocking the screen. */
+    /** Loads today, then saves it and fills in the week in the background. */
     fun fetchHealthMetrics() {
         if (!_isAuthenticated.value) {
             _errorMessage.value = "Connect Health Connect first."
@@ -125,10 +114,7 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
             _isLoading.value = true
             _errorMessage.value = null
             val result = source.fetchDay(today())
-            // Reason: the spinner ends when the numbers are in hand. It used to wait for the
-            // Realtime Database write too, so a database that never answered left the tab
-            // spinning over metrics it had already loaded, and the offline mock could not be
-            // demonstrated at all.
+            // stop the spinner as soon as we have numbers, don't wait for the save
             _isLoading.value = false
             result
                 .onSuccess { metrics ->
@@ -141,7 +127,6 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    /** Storing history is a background concern; the user never waits on it. */
     private fun persistInBackground(today: HealthMetrics) {
         viewModelScope.launch {
             saveToHistory(today)
@@ -151,30 +136,7 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    /** Pulls the last [HISTORY_DAYS] days and stores each one, so the week view has history. */
-    fun syncRecentDays() {
-        viewModelScope.launch {
-            _isLoading.value = true
-            val days = try {
-                source.fetchRecentDays(HISTORY_DAYS)
-            } finally {
-                _isLoading.value = false
-            }
-            if (days.isEmpty()) {
-                _errorMessage.value = "No health data for the last week."
-                return@launch
-            }
-            days.firstOrNull { it.date == today() }?.let { _healthMetrics.value = it }
-            showLocally(days)
-            days.forEach { saveToHistory(it) }
-        }
-    }
-
-    /**
-     * Shows the fetched week straight away instead of waiting for it to round-trip through the
-     * Realtime Database. The database listener still wins once it reports, and it is the only
-     * source of days this session did not fetch.
-     */
+    // Show the week right away instead of waiting for Firestore to send it back.
     private fun showLocally(days: List<HealthMetrics>) {
         if (days.isEmpty()) return
         val byDate = (days + _weeklyMetrics.value).associateBy { it.date }
@@ -182,8 +144,7 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private suspend fun saveToHistory(metrics: HealthMetrics) {
-        // Reason: saveHealthMetrics only emits when Firebase calls back. Unreachable rules or
-        // no network meant it never did, and the caller suspended for good.
+        // timeout so a save with no network doesn't hang forever
         val saved = withTimeoutOrNull(SAVE_TIMEOUT_MILLIS) {
             healthRepository.saveHealthMetrics(metrics).first()
         }

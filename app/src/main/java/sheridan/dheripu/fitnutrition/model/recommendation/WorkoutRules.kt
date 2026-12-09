@@ -4,7 +4,7 @@ import sheridan.dheripu.fitnutrition.model.Exercise
 import sheridan.dheripu.fitnutrition.model.WorkoutHistoryItem
 import sheridan.dheripu.fitnutrition.model.WorkoutRecommendationContext
 
-/** An exercise with the sets, reps or minutes the engine suggests. */
+/** An exercise with the suggested sets, reps or minutes. */
 data class PrescribedExercise(
     val exercise: Exercise,
     val sets: Int,
@@ -13,7 +13,7 @@ data class PrescribedExercise(
     val previous: WorkoutHistoryItem? = null
 )
 
-/** Workout rules: equipment, level gating (BR8, BR9), goal fit and progression. */
+/** Workout rules: equipment, level (BR8, BR9), goal fit and progression. */
 internal object WorkoutRules {
     private val beginnerEquipment = setOf(
         "", "body weight", "band", "resistance band", "stability ball", "assisted", "roller",
@@ -25,9 +25,7 @@ internal object WorkoutRules {
     private const val INTERMEDIATE_PREREQUISITE_WORKOUTS = 3
 
     val hasEquipment = WorkoutFilter { context, exercise ->
-        // Reason: a blank entry in the user's equipment list used to defeat the whole filter,
-        // because needed.contains("") is always true, so every barbell exercise passed for a
-        // user who owns nothing. Blank and one-character entries are dropped before matching.
+        // drop blank entries, contains("") is always true and would let everything through
         val owned = context.availableEquipment
             .map(::singular)
             .filter { it.length > 1 }
@@ -37,14 +35,14 @@ internal object WorkoutRules {
             owned.any { needed == it || needed.contains(it) }
     }
 
-    /** BR9 beginners see beginner exercises; BR8 harder ones unlock after completed workouts. */
+    /** BR9: beginners get beginner exercises. BR8: harder ones unlock with more workouts. */
     val withinLevel = WorkoutFilter { context, exercise ->
         difficultyOf(exercise) <= maxDifficulty(context)
     }
 
     val all = listOf(hasEquipment, withinLevel)
 
-    /** 1 = beginner, 2 = intermediate, 3 = advanced, judged by the equipment an exercise uses. */
+    /** 1 beginner, 2 intermediate, 3 advanced, based on the equipment. */
     fun difficultyOf(exercise: Exercise): Int {
         val equipment = exercise.equipment.lowercase()
         return when (equipment) {
@@ -54,11 +52,7 @@ internal object WorkoutRules {
         }
     }
 
-    /**
-     * Explains that [blockedCount] exercises were dropped because they need equipment the user
-     * has not listed, naming a few of them. Without this the equipment filter is invisible and
-     * looks like it is being ignored.
-     */
+    /** Message saying how many exercises need equipment the user doesn't have. */
     fun equipmentLockMessage(blockedCount: Int, neededEquipment: List<String>): String {
         val examples = neededEquipment.distinct().take(MAX_EQUIPMENT_EXAMPLES)
         val plural = if (blockedCount == 1) "exercise needs" else "exercises need"
@@ -66,11 +60,7 @@ internal object WorkoutRules {
         return "$blockedCount $plural equipment$named that is not on your list."
     }
 
-    /**
-     * Explains that the level gate, not the equipment list, removed [lockedCount] exercises,
-     * and names what would unlock them. BR8 and BR9 are easy to mistake for a bug otherwise:
-     * a sedentary user who owns a full gym still sees only body-weight work.
-     */
+    /** Message saying how many exercises are locked by level and how to unlock them. */
     fun levelLockMessage(context: WorkoutRecommendationContext, lockedCount: Int): String {
         val completed = context.recentWorkouts.size
         val unlock = when {
@@ -99,9 +89,8 @@ internal object WorkoutRules {
     }
 
     /**
-     * Picks the more active of the profile setting and today's synced level. Steps miss gym
-     * work, cycling and swimming, so synced data may raise the level but never lower it below
-     * what the user said about themselves.
+     * Uses whichever is higher, the profile level or today's synced level. Steps don't count
+     * gym work or swimming, so synced data can raise the level but not lower it.
      */
     fun higherActivityLevel(profile: String?, synced: String?): String? = when {
         synced.isNullOrBlank() -> profile
@@ -111,9 +100,8 @@ internal object WorkoutRules {
     }
 
     /**
-     * The equipment to search by when no body part candidate passes the hard rules: body
-     * weight, plus what the user owns. "Full gym" adds dumbbells, the most common gear a gym
-     * user can do at an intermediate level.
+     * Equipment to search by when none of the body part results pass the filters.
+     * Body weight plus what the user owns, and "full gym" adds dumbbells.
      */
     fun fallbackEquipment(context: WorkoutRecommendationContext): List<String> {
         val owned = context.availableEquipment
@@ -123,7 +111,7 @@ internal object WorkoutRules {
         return (listOf("body weight") + owned).distinct()
     }
 
-    /** Maps both the profile wording and the synced activity levels onto 1..4. */
+    /** Turns a profile or synced activity level into 1 to 4. */
     fun activityScore(level: String?): Int {
         val normalized = level.orEmpty().lowercase()
         return when {
@@ -159,7 +147,7 @@ internal object WorkoutRules {
             .filter { it.bodyPart.equals(bodyPart, ignoreCase = true) }
             .maxOfOrNull { it.completedAtEpochMillis }
 
-    /** BR8: repeat exercises progress by one rep over the last session, within a safe cap. */
+    /** BR8: add one rep over the last session, up to a cap. */
     fun prescribe(context: WorkoutRecommendationContext, exercise: Exercise): PrescribedExercise {
         val goal = context.fitnessGoal.orEmpty().lowercase()
         val previous = lastSessionOf(context, exercise)

@@ -40,7 +40,7 @@ import sheridan.dheripu.fitnutrition.model.recommendation.ScoreBreakdown
 import sheridan.dheripu.fitnutrition.model.recommendation.ScoredRecommendation
 import sheridan.dheripu.fitnutrition.model.recommendation.SemanticMatcher
 
-/** One suggestion row as the card renders it, independent of meal or workout. */
+/** One row on the card, same for meals and workouts. */
 private data class SuggestionRow(
     val id: String,
     val title: String,
@@ -50,14 +50,7 @@ private data class SuggestionRow(
     val handled: Boolean
 )
 
-/**
- * The suggestions card for a screen.
- *
- * Takes its placement from [modifier] and adds no outer padding of its own, so it lines up
- * with whatever else the screen is showing. It used to inset itself by 16dp on top of the
- * list's own padding, which left it sitting further in from the edge than every card beside
- * it on the Fitness tab.
- */
+/** The suggestions card. Has no outer padding so it lines up with the other cards. */
 @Composable
 fun RecommendationCard(
     title: String,
@@ -224,8 +217,6 @@ private fun SuggestionList(
                 onHide = onDismissUndo
             )
         }
-        // Reason: spacing separates these, not rules. A divider between every suggestion drew
-        // more lines than there were suggestions, and the card already bounds the group.
         rows.forEach { row -> SuggestionItem(row, acceptLabel, onAccept, onDismiss, onOpen) }
         if (dismissedRows.isNotEmpty()) {
             HorizontalDivider()
@@ -234,10 +225,7 @@ private fun SuggestionList(
     }
 }
 
-/**
- * The undo offer straight after a dismissal. Without it a tap on "Not for me" is silent and
- * final, which is the one thing the user cannot take back by refreshing.
- */
+/** Undo bar shown right after a dismissal. */
 @Composable
 private fun UndoRow(title: String, onUndo: () -> Unit, onHide: () -> Unit) {
     Surface(
@@ -262,7 +250,7 @@ private fun UndoRow(title: String, onUndo: () -> Unit, onHide: () -> Unit) {
     }
 }
 
-/** Everything the user has turned down, so nothing disappears without a way back. */
+/** List of dismissed items so they can be restored. */
 @Composable
 private fun DismissedSection(rows: List<SuggestionRow>, onRestore: (String) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
@@ -297,14 +285,7 @@ private fun DismissedSection(rows: List<SuggestionRow>, onRestore: (String) -> U
     }
 }
 
-/**
- * One suggestion as a tile of its own.
- *
- * Reason: the rows used to sit straight on the tinted card, each ending in a large filled
- * button, so three suggestions stacked three heavy pills down the left edge and the card read
- * bottom-heavy. A light tile per suggestion groups each one, and the actions are now compact
- * text buttons at the end of the tile.
- */
+/** One suggestion in its own tile with the buttons at the bottom. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SuggestionItem(
@@ -344,9 +325,7 @@ private fun SuggestionHeader(
     onOpen: ((String) -> Unit)?,
     modifier: Modifier = Modifier
 ) {
-    // Reason: the title and the figures are what the user reads to decide, so that is
-    // what opens the detail. Only meals have one to open; the workout card passes no
-    // handler and stays inert rather than offering a tap that goes nowhere.
+    // only meals have a detail page, workouts pass null
     val openable = if (onOpen == null) Modifier else Modifier.clickable { onOpen(row.id) }
     Row(
         modifier = modifier.fillMaxWidth().then(openable),
@@ -366,8 +345,6 @@ private fun SuggestionHeader(
                 modifier = Modifier.padding(top = 2.dp)
             )
         }
-        // Reason: the figure the user actually chooses on, pulled out of the run-on
-        // summary line and given the weight it was always carrying.
         Text(
             text = row.metric.lead,
             style = MaterialTheme.typography.titleSmall,
@@ -408,10 +385,7 @@ private fun SuggestionActions(
     }
 }
 
-/**
- * A single reason the engine gave, shown as a quiet tag. The on-device AI match gets the
- * green container and a sparkle so it can be picked out among the rule-based reasons.
- */
+/** One reason as a small tag. The AI match one is green with a sparkle icon. */
 @Composable
 private fun ReasonTag(reason: String) {
     val isAiMatch = reason == SemanticMatcher.REASON

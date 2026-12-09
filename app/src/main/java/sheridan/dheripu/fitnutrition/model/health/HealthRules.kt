@@ -4,7 +4,7 @@ import sheridan.dheripu.fitnutrition.model.HealthMetrics
 import java.time.LocalDate
 import java.time.format.DateTimeParseException
 
-/** Daily activity level derived from Fitbit steps and active minutes. */
+/** Activity level for a day, from steps and active minutes. */
 object ActivityLevel {
     fun from(steps: Int, activeMinutes: Int): String = when {
         steps >= 10_000 && activeMinutes >= 30 -> "HIGH"
@@ -19,8 +19,9 @@ enum class HealthAlertType { HIGH_RESTING_HEART_RATE, LOW_RESTING_HEART_RATE, PO
 data class HealthAlert(val type: HealthAlertType, val title: String, val message: String)
 
 /**
- * BR5: alerts when metrics leave recommended ranges. BR4: alerts after three consecutive
- * nights of poor sleep. A metric of 0 means the source had no data and never triggers an alert.
+ * BR5: alert when resting heart rate is out of range.
+ * BR4: alert after three nights in a row of poor sleep.
+ * A value of 0 means no data, so it never triggers an alert.
  */
 object HealthAlertEvaluator {
     private const val HIGH_RESTING_HEART_RATE = 100

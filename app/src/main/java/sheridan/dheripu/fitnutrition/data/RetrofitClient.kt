@@ -11,7 +11,7 @@ import java.util.concurrent.TimeUnit
 object RetrofitClient {
     private const val BASE_URL = "https://api.spoonacular.com/"
 
-    // Reason: the key comes from local.properties (or the environment) so it stays out of git.
+    // The key comes from local.properties (or the environment) so it stays out of git.
     private val apiKey = BuildConfig.SPOONACULAR_API_KEY
 
     /** False when SPOONACULAR_API_KEY is missing, so callers can explain the failure. */
