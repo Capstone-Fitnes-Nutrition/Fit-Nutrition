@@ -30,6 +30,7 @@ import sheridan.dheripu.fitnutrition.model.recommendation.RecommendationType
 import sheridan.dheripu.fitnutrition.model.recommendation.ScoredRecommendation
 import sheridan.dheripu.fitnutrition.model.recommendation.UserPreferenceProfile
 import sheridan.dheripu.fitnutrition.model.recommendation.WorkoutRecommendationEngine
+import sheridan.dheripu.fitnutrition.model.recommendation.WorkoutRules
 import sheridan.dheripu.fitnutrition.model.recommendation.WorkoutTargetPlanner
 import sheridan.dheripu.fitnutrition.repository.FirebaseRecommendationDataSource
 import sheridan.dheripu.fitnutrition.repository.RecommendationDataException
@@ -98,16 +99,20 @@ class RecommendationViewModel(
             is ContextPreparation.Ready -> {
                 val profileContext = preparation.value.context
                 val syncedLevel = attempt { dataSource.latestActivityLevel() }
-                val context = profileContext.copy(
-                    activityLevel = syncedLevel ?: profileContext.activityLevel
+                val level = WorkoutRules.higherActivityLevel(
+                    profileContext.activityLevel,
+                    syncedLevel
                 )
+                val raisedBySync = syncedLevel != null && level != profileContext.activityLevel
+                val context = profileContext.copy(activityLevel = level)
                 val candidates = exercisesFor(WorkoutTargetPlanner.bodyPartsFor(context))
                 val preferences = preferencesFor(userId)
                 val response = withContext(rankingDispatcher) {
                     workoutEngine.recommend(context, candidates, preferences, clock())
                 }
                 recordShown(userId, RecommendationType.WORKOUT, response.recommendations)
-                val syncedNote = syncedLevel?.let { "Using today's synced activity level ($it)." }
+                val syncedNote = level.takeIf { raisedBySync }
+                    ?.let { "Using today's synced activity level ($it), above your profile's." }
                 RecommendationUiState.Workout(
                     items = response.recommendations,
                     note = noteOf(context.historyNote, syncedNote, response),
