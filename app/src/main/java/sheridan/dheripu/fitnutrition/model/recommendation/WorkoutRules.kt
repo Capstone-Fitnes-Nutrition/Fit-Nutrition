@@ -98,6 +98,18 @@ internal object WorkoutRules {
         }
     }
 
+    /**
+     * Picks the more active of the profile setting and today's synced level. Steps miss gym
+     * work, cycling and swimming, so synced data may raise the level but never lower it below
+     * what the user said about themselves.
+     */
+    fun higherActivityLevel(profile: String?, synced: String?): String? = when {
+        synced.isNullOrBlank() -> profile
+        profile.isNullOrBlank() -> synced
+        activityScore(synced) > activityScore(profile) -> synced
+        else -> profile
+    }
+
     /** Maps both the profile wording and the synced activity levels onto 1..4. */
     fun activityScore(level: String?): Int {
         val normalized = level.orEmpty().lowercase()

@@ -9,6 +9,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -197,7 +198,21 @@ class RecommendationViewModelTest {
     }
 
     @Test
-    fun workoutUsesTodaysSyncedActivityLevel() = runTest(dispatcher) {
+    fun workoutUsesSyncedActivityLevelWhenItIsHigher() = runTest(dispatcher) {
+        source.profileActivityLevel = "Sedentary"
+        source.activityLevel = "HIGH"
+        val viewModel = viewModel()
+
+        viewModel.loadWorkout()
+        advanceUntilIdle()
+
+        val state = viewModel.state.value as RecommendationUiState.Workout
+        assertTrue(state.items.any { it.item.exercise.equipment != "body weight" })
+        assertTrue(state.note.orEmpty().contains("synced activity level (HIGH)"))
+    }
+
+    @Test
+    fun workoutKeepsProfileLevelWhenSyncedStepsAreLower() = runTest(dispatcher) {
         source.activityLevel = "SEDENTARY"
         val viewModel = viewModel()
 
@@ -205,8 +220,8 @@ class RecommendationViewModelTest {
         advanceUntilIdle()
 
         val state = viewModel.state.value as RecommendationUiState.Workout
-        assertTrue(state.items.all { it.item.exercise.equipment == "body weight" })
-        assertTrue(state.note.orEmpty().contains("synced activity level"))
+        assertTrue(state.items.any { it.item.exercise.equipment != "body weight" })
+        assertFalse(state.note.orEmpty().contains("synced activity level"))
     }
 
     @Test
@@ -265,6 +280,7 @@ class RecommendationViewModelTest {
         var recipeError: Exception? = null
         var feedbackError: Exception? = null
         var activityLevel: String? = null
+        var profileActivityLevel = "Very Active"
         var failingBodyParts: Set<String> = emptySet()
         val recorded = mutableListOf<RecommendationFeedback>()
         val loggedMeals = mutableListOf<NutritionLog>()
@@ -277,7 +293,7 @@ class RecommendationViewModelTest {
                 recommendationType = "workout",
                 context = WorkoutRecommendationContext(
                     fitnessGoal = "General Fitness",
-                    activityLevel = "Very Active",
+                    activityLevel = profileActivityLevel,
                     availableEquipment = listOf("Dumbbells"),
                     recentWorkouts = emptyList()
                 ),
