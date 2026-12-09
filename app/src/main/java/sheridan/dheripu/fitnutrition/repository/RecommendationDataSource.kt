@@ -30,6 +30,9 @@ interface RecommendationDataSource {
     suspend fun recipeCandidates(filters: RecipeFilters): List<Recipe>
     suspend fun exerciseCandidates(bodyPart: String): List<Exercise>
 
+    /** Exercises that use [equipment], for when the body part pages hold nothing usable. */
+    suspend fun exercisesForEquipment(equipment: String): List<Exercise>
+
     /** Today's synced activity level, or null when no health data was synced today. */
     suspend fun latestActivityLevel(): String?
     suspend fun recentFeedback(userId: String): List<RecommendationFeedback>
@@ -65,6 +68,9 @@ class FirebaseRecommendationDataSource(
 
     override suspend fun exerciseCandidates(bodyPart: String): List<Exercise> =
         callback { done, fail -> fitnessRepository.getExercisesByBodyPart(bodyPart, done, fail) }
+
+    override suspend fun exercisesForEquipment(equipment: String): List<Exercise> =
+        callback { done, fail -> fitnessRepository.getExercisesByEquipment(equipment, done, fail) }
 
     override suspend fun latestActivityLevel(): String? {
         val metrics = withTimeoutOrNull(HEALTH_TIMEOUT_MILLIS) {

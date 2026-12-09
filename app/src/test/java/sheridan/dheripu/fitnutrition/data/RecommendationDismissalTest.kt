@@ -256,6 +256,9 @@ class RecommendationDismissalTest {
         override suspend fun recipeCandidates(filters: RecipeFilters): List<Recipe> =
             listOf(recipe(1, 600.0), recipe(2, 450.0))
 
+        override suspend fun exercisesForEquipment(equipment: String): List<Exercise> =
+            emptyList()
+
         override suspend fun exerciseCandidates(bodyPart: String): List<Exercise> = listOf(
             Exercise("$bodyPart-1", "$bodyPart body weight move", bodyPart, "", emptyList(),
                 "body weight"),
