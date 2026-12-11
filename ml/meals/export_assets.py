@@ -2,7 +2,7 @@
 
 Usage: python -I export_assets.py <prepared_dir> <train_out_dir> <assets_out_dir> [max_recipes]
 Writes (gzip JSON / little-endian binary):
-  recipes.json.gz        catalogue: id, title, minutes, servings, ingredients, steps, nutrition, FSA points,
+  recipes.json.gzip      catalogue: id, title, minutes, servings, ingredients, steps, nutrition, FSA points,
                          WHO/Nutri scores (HUMMUS, normalised 0..1), log popularity, attribute indices
   recipe_neighbours.bin  per catalogue recipe: up to 30 (neighbour index uint16/uint32, weight float32)
   flavour_vocab.json     attribute list (display label + kind) and population base rates
@@ -54,7 +54,7 @@ for old in order:
         logPop=round(float(np.log1p(pop.get(rid, 0))), 4),
         attrs=sorted({vid[a] for a in r.feat if a in vid}),
         url=f'https://www.food.com/recipe/{int(rid)}'))
-with gzip.open(f'{OUT}/recipes.json.gz', 'wt', encoding='utf-8') as f: json.dump(recs, f, separators=(',', ':'))
+with gzip.open(f'{OUT}/recipes.json.gzip', 'wt', encoding='utf-8') as f: json.dump(recs, f, separators=(',', ':'))
 # neighbours restricted to the shipped catalogue
 with open(f'{OUT}/recipe_neighbours.bin', 'wb') as f:
     f.write(struct.pack('<4sII', b'NBR1', len(order), 30))

@@ -35,7 +35,7 @@ object ResearchAssets {
         load("meal catalogue") { context ->
             val assets = context.assets
             MealCatalogue(
-                GZIPInputStream(assets.open("$DIR/recipes.json.gz")).reader().use(MealCatalogue::parseRecipes),
+                GZIPInputStream(assets.open("$DIR/recipes.json.gzip")).reader().use(MealCatalogue::parseRecipes),
                 NeighbourTable.parse(assets.open("$DIR/recipe_neighbours.bin").use { it.readBytes() }),
                 assets.open("$DIR/flavour_vocab.json").reader().use(MealCatalogue::parseVocab),
                 assets.open("$DIR/meal_model.json").reader().use(MealCatalogue::parseModel)

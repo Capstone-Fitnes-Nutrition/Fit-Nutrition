@@ -6,7 +6,7 @@ This is the build spec for the Kotlin side. The Python training code is in `ml/`
 
 | File | Format | Contents |
 |---|---|---|
-| `recipes.json.gz` | gzip JSON array | Meal catalogue (~25K Food.com/HUMMUS recipes). Each recipe has: `id, title, minutes, servings, ingredients[], steps[], kcal, protein, carbs, fat, satFat, sugar, sodiumMg, fiber, servingGrams, fsaPoints (4 best..12 worst, may be null), whoScore and nutriScore (HUMMUS normalised, 0..100, higher = healthier), logPop, attrs[] (indices into flavour_vocab), url`. Catalogue index = array position. |
+| `recipes.json.gzip` | gzip JSON array (not `.gz`: the Android build unpacks `.gz` assets and drops the suffix) | Meal catalogue (~25K Food.com/HUMMUS recipes). Each recipe has: `id, title, minutes, servings, ingredients[], steps[], kcal, protein, carbs, fat, satFat, sugar, sodiumMg, fiber, servingGrams, fsaPoints (4 best..12 worst, may be null), whoScore and nutriScore (HUMMUS normalised, 0..100, higher = healthier), logPop, attrs[] (indices into flavour_vocab), url`. Catalogue index = array position. |
 | `recipe_neighbours.bin` | little-endian | Header `"NBR1"`, uint32 count, uint32 maxK. Then, for each recipe in catalogue order: uint16 n, followed by n × (uint32 neighbourIndex, float32 weight). |
 | `flavour_vocab.json` | JSON | `attributes[] {key, kind: tag/ingredient, label}`, `baseRates[]` (population share of liked recipes that have each attribute) |
 | `meal_model.json` | JSON | `features [knn, profile, log_pop, health]`, `weights` (chosen by grid search on validation NDCG@10, plus a 0.5 health boost), `scaling`, `quizWeight`, `profileSmoothing` (5), `dislikePenalty` (0.5) |

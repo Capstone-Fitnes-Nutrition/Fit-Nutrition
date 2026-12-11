@@ -11,7 +11,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /**
- * One recipe of the offline catalogue (assets/recsys/recipes.json.gz), from HUMMUS
+ * One recipe of the offline catalogue (assets/recsys/recipes.json.gzip), from HUMMUS
  * (Bölz et al., RecSys 2023), a re-crawl of Food.com (Majumder et al. 2019).
  * Nutrition is per serving. [fsaPoints] is the UK FSA traffic-light total (4 best, 12 worst).
  */

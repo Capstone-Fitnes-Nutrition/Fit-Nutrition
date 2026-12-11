@@ -15,10 +15,10 @@ import java.util.zip.GZIPInputStream
 class ShippedAssetsTest {
     private val dir: File? = listOfNotNull(
         System.getProperty("recsys.assets"), "src/main/assets/recsys", "app/src/main/assets/recsys"
-    ).map(::File).firstOrNull { File(it, "recipes.json.gz").exists() }
+    ).map(::File).firstOrNull { File(it, "recipes.json.gzip").exists() }
 
     private fun catalogue(d: File) = MealCatalogue(
-        GZIPInputStream(File(d, "recipes.json.gz").inputStream()).reader().use(MealCatalogue::parseRecipes),
+        GZIPInputStream(File(d, "recipes.json.gzip").inputStream()).reader().use(MealCatalogue::parseRecipes),
         NeighbourTable.parse(File(d, "recipe_neighbours.bin").readBytes()),
         File(d, "flavour_vocab.json").reader().use(MealCatalogue::parseVocab),
         File(d, "meal_model.json").reader().use(MealCatalogue::parseModel)
