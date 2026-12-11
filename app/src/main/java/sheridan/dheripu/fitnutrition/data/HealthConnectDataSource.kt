@@ -6,16 +6,23 @@ import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.aggregate.AggregationResult
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.DistanceRecord
+import androidx.health.connect.client.records.Record
+import androidx.health.connect.client.records.metadata.Device
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.RestingHeartRateRecord
 import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
 import androidx.health.connect.client.request.AggregateRequest
+import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import kotlinx.coroutines.CancellationException
 import sheridan.dheripu.fitnutrition.model.HealthMetrics
 import sheridan.dheripu.fitnutrition.model.health.ActivityLevel
+import sheridan.dheripu.fitnutrition.model.health.SourceDeviceKind
+import sheridan.dheripu.fitnutrition.model.health.WatchSource
+import sheridan.dheripu.fitnutrition.model.health.WatchSources
+import kotlin.reflect.KClass
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -87,6 +94,51 @@ class HealthConnectDataSource(
         }
     }
 
+    // Every record carries the app that wrote it (dataOrigin) and, if that app filled it in,
+    // the device. That is how the screen can name the watch instead of just "Health Connect".
+    override suspend fun sourcesFor(date: String): List<WatchSource> {
+        val day = runCatching { LocalDate.parse(date, dateFormatter) }.getOrNull()
+            ?: return emptyList()
+        val client = client ?: return emptyList()
+        if (!isConnected()) return emptyList()
+        val range = TimeRangeFilter.between(day.atStartOfDay(), day.plusDays(1).atStartOfDay())
+        val found = SOURCE_TYPES.flatMap { type -> readSources(client, type, range) }
+        return WatchSources.merge(found)
+    }
+
+    private suspend fun readSources(
+        client: HealthConnectClient,
+        type: KClass<out Record>,
+        range: TimeRangeFilter
+    ): List<WatchSource> = try {
+        client.readRecords(ReadRecordsRequest(type, range)).records.map { record ->
+            val device = record.metadata.device
+            val origin = record.metadata.dataOrigin.packageName
+            WatchSource(
+                packageName = origin,
+                appName = WatchSources.appName(origin),
+                deviceName = WatchSources.deviceName(device?.manufacturer, device?.model),
+                deviceKind = kindOf(device)
+            )
+        }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        // a missing permission for one type shouldn't hide the others
+        Log.w(TAG, "Could not read sources for ${type.simpleName}: ${error.message}")
+        emptyList()
+    }
+
+    private fun kindOf(device: Device?): SourceDeviceKind = when (device?.type) {
+        null -> SourceDeviceKind.UNKNOWN
+        Device.TYPE_WATCH -> SourceDeviceKind.WATCH
+        Device.TYPE_FITNESS_BAND -> SourceDeviceKind.BAND
+        Device.TYPE_RING -> SourceDeviceKind.RING
+        Device.TYPE_PHONE -> SourceDeviceKind.PHONE
+        Device.TYPE_UNKNOWN -> SourceDeviceKind.UNKNOWN
+        else -> SourceDeviceKind.OTHER
+    }
+
     // Nothing cached here.
     override fun disconnect() = Unit
 
@@ -130,6 +182,12 @@ class HealthConnectDataSource(
             "Health Connect is not available on this device. Install it from Play, or switch " +
                 "on sample data."
         const val NOT_PERMITTED = "Grant Health Connect access to read your daily metrics."
+
+        private val SOURCE_TYPES = listOf(
+            StepsRecord::class,
+            RestingHeartRateRecord::class,
+            SleepSessionRecord::class
+        )
 
         private val AGGREGATES = setOf(
             StepsRecord.COUNT_TOTAL,

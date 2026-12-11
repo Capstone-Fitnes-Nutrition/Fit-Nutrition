@@ -4,6 +4,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import sheridan.dheripu.fitnutrition.model.HealthMetrics
 import sheridan.dheripu.fitnutrition.model.health.MockHealthData
+import sheridan.dheripu.fitnutrition.model.health.SourceDeviceKind
+import sheridan.dheripu.fitnutrition.model.health.WatchSource
+import sheridan.dheripu.fitnutrition.model.health.WatchSources
 import sheridan.dheripu.fitnutrition.repository.MockHealthOverrideStore
 import java.time.LocalDate
 import java.time.ZoneId
@@ -47,6 +50,16 @@ class MockHealthDataSource(
     private suspend fun readOverride(date: String) = overrides?.let { store ->
         withContext(Dispatchers.IO) { store.overrideFor(date) }
     }
+
+    // Says plainly that it is generated, so the demo never passes it off as a real watch.
+    override suspend fun sourcesFor(date: String): List<WatchSource> = listOf(
+        WatchSource(
+            packageName = WatchSources.SAMPLE_PACKAGE,
+            appName = WatchSources.appName(WatchSources.SAMPLE_PACKAGE),
+            deviceName = "Simulated watch",
+            deviceKind = SourceDeviceKind.WATCH
+        )
+    )
 
     override fun disconnect() = Unit
 }

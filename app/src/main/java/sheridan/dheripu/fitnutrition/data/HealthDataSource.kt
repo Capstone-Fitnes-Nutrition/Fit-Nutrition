@@ -1,6 +1,7 @@
 package sheridan.dheripu.fitnutrition.data
 
 import sheridan.dheripu.fitnutrition.model.HealthMetrics
+import sheridan.dheripu.fitnutrition.model.health.WatchSource
 
 /**
  * Where the Health tab gets its daily numbers from. Health Connect and the mock both
@@ -20,6 +21,9 @@ interface HealthDataSource {
 
     /** Last [days] days, newest first. Days with no data are skipped, not zero. */
     suspend fun fetchRecentDays(days: Int): List<HealthMetrics>
+
+    /** Apps and devices that wrote steps, heart rate or sleep on [date]. */
+    suspend fun sourcesFor(date: String): List<WatchSource>
 
     /** Clears any local cache. Permissions get revoked in system settings. */
     fun disconnect()

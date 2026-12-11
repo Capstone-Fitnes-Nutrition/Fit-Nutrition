@@ -6,8 +6,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
-import androidx.compose.material.icons.automirrored.filled.Login
-import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -18,7 +16,14 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
+import android.content.Context
+import android.widget.Toast
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.delay
+import sheridan.dheripu.fitnutrition.model.HealthMetrics
 import androidx.lifecycle.viewmodel.compose.viewModel
 import sheridan.dheripu.fitnutrition.data.HealthViewModel
 
@@ -26,10 +31,16 @@ import sheridan.dheripu.fitnutrition.data.HealthViewModel
 fun WearableScreen(padding: Modifier = Modifier) {
     val viewModel: HealthViewModel = viewModel()
 
+    val context = LocalContext.current
+    var syncPhase by rememberSaveable { mutableStateOf(SyncPhase.IDLE) }
+
     // opens the Health Connect permission screen and gives back what was granted
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = PermissionController.createRequestPermissionResultContract()
-    ) { granted -> viewModel.onPermissionResult(granted) }
+    ) { granted ->
+        syncPhase = SyncPhase.IDLE
+        viewModel.onPermissionResult(granted)
+    }
 
     val isAuthenticated by viewModel.isAuthenticated.collectAsStateWithLifecycle()
     val healthMetrics by viewModel.healthMetrics.collectAsStateWithLifecycle()
@@ -39,8 +50,36 @@ fun WearableScreen(padding: Modifier = Modifier) {
     val alerts by viewModel.alerts.collectAsStateWithLifecycle()
     val weeklyMetrics by viewModel.weeklyMetrics.collectAsStateWithLifecycle()
 
+    val sources by viewModel.sources.collectAsStateWithLifecycle()
+
     // this also syncs if we're already connected
     LaunchedEffect(Unit) { viewModel.checkAuthentication() }
+
+    // Hold the "connecting" step on screen briefly so it reads, then hand over to Health
+    // Connect. Once permission is granted a sync skips the hand-over and just reads.
+    LaunchedEffect(syncPhase) {
+        if (syncPhase != SyncPhase.CONNECTING) return@LaunchedEffect
+        delay(CONNECTING_HOLD_MILLIS)
+        if (isAuthenticated) {
+            viewModel.fetchHealthMetrics()
+            syncPhase = SyncPhase.IDLE
+        } else {
+            syncPhase = SyncPhase.WAITING_ON_HEALTH_CONNECT
+            permissionLauncher.launch(viewModel.requiredPermissions)
+        }
+    }
+
+    val syncState = when {
+        syncPhase != SyncPhase.IDLE -> WatchSyncState.Connecting(
+            waitingOnHealthConnect = syncPhase == SyncPhase.WAITING_ON_HEALTH_CONNECT
+        )
+        isAuthenticated -> WatchSyncState.Connected(
+            sources = sources,
+            lastSync = healthMetrics?.lastSyncTime.orEmpty(),
+            sampleData = useMockData
+        )
+        else -> WatchSyncState.NotConnected(available = viewModel.isHealthSourceConfigured)
+    }
 
     Column(
         modifier = padding
@@ -51,56 +90,17 @@ fun WearableScreen(padding: Modifier = Modifier) {
     ) {
         // Header
         Text(
-            text = "Wearable",
+            text = "Your watch",
             style = MaterialTheme.typography.headlineMedium,
             modifier = Modifier.padding(bottom = 8.dp)
         )
 
-        // Connection Status Card
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(
-                containerColor = if (isAuthenticated) {
-                    MaterialTheme.colorScheme.secondaryContainer
-                } else {
-                    MaterialTheme.colorScheme.tertiaryContainer
-                }
-            )
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text(
-                        text = if (isAuthenticated) "Reading Health Connect" else "Not connected",
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                    Text(
-                        text = if (isAuthenticated) "Syncing health data" else "Connect to sync your data",
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(top = 4.dp)
-                    )
-                }
-                Icon(
-                    imageVector = if (isAuthenticated) {
-                        Icons.Default.CheckCircle
-                    } else {
-                        Icons.Default.Warning
-                    },
-                    contentDescription = null,
-                    tint = if (isAuthenticated) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.tertiary
-                    },
-                    modifier = Modifier.size(32.dp)
-                )
-            }
-        }
+        WatchSyncCard(
+            state = syncState,
+            onSync = { syncPhase = SyncPhase.CONNECTING },
+            onOpenHealthConnect = { openHealthConnect(context) },
+            onDisconnect = { viewModel.logout() }
+        )
 
         // Error Message
         errorMessage?.let { error ->
@@ -143,22 +143,13 @@ fun WearableScreen(padding: Modifier = Modifier) {
             onToggle = { viewModel.setUseMockData(it) }
         )
 
-        if (!isAuthenticated) {
-            ConnectSection(
-                available = viewModel.isHealthSourceConfigured,
-                onConnectClick = { permissionLauncher.launch(viewModel.requiredPermissions) }
-            )
-        } else {
+        if (isAuthenticated) {
             // Health Metrics Section
             if (isLoading) {
                 LoadingSection()
             } else {
                 healthMetrics?.let { metrics ->
-                    HealthMetricsSection(
-                        metrics = metrics,
-                        onRefresh = { viewModel.fetchHealthMetrics() },
-                        onLogout = { viewModel.logout() }
-                    )
+                    HealthMetricsSection(metrics = metrics)
                 } ?: run {
                     EmptyMetricsSection(
                         onFetch = { viewModel.fetchHealthMetrics() }
@@ -167,6 +158,20 @@ fun WearableScreen(padding: Modifier = Modifier) {
             }
             WeeklyTrendsSection(weeklyMetrics)
         }
+    }
+}
+
+private enum class SyncPhase { IDLE, CONNECTING, WAITING_ON_HEALTH_CONNECT }
+
+private const val CONNECTING_HOLD_MILLIS = 1_200L
+
+/** Opens Health Connect's data screen, where the watch's app shows up as a source. */
+private fun openHealthConnect(context: Context) {
+    val opened = runCatching {
+        context.startActivity(HealthConnectClient.getHealthConnectManageDataIntent(context))
+    }
+    if (opened.isFailure) {
+        Toast.makeText(context, "Could not open Health Connect.", Toast.LENGTH_SHORT).show()
     }
 }
 
@@ -214,66 +219,6 @@ private fun MockDataToggle(
 }
 
 @Composable
-private fun ConnectSection(available: Boolean, onConnectClick: () -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer
-        )
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Default.Watch,
-                contentDescription = null,
-                modifier = Modifier.size(64.dp),
-                tint = MaterialTheme.colorScheme.primary
-            )
-            Text(
-                text = "Connect Health Connect",
-                style = MaterialTheme.typography.titleLarge
-            )
-            Text(
-                text = "Grant access to read your steps, resting heart rate, calories, " +
-                    "distance and sleep. A Fitbit, Pixel Watch or phone that writes to " +
-                    "Health Connect feeds this the same way.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onPrimaryContainer
-            )
-            Button(
-                onClick = onConnectClick,
-                enabled = available,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Icon(Icons.AutoMirrored.Filled.Login, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Grant access")
-            }
-            if (!available) {
-                Card(
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.errorContainer,
-                        contentColor = MaterialTheme.colorScheme.onErrorContainer
-                    )
-                ) {
-                    Text(
-                        text = "Health Connect is not available on this device. Install it " +
-                            "from Play, or switch on sample data above.",
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(12.dp)
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun LoadingSection() {
     Card(
         modifier = Modifier
@@ -302,34 +247,9 @@ private fun LoadingSection() {
 
 @Composable
 private fun HealthMetricsSection(
-    metrics: sheridan.dheripu.fitnutrition.model.HealthMetrics,
-    onRefresh: () -> Unit,
-    onLogout: () -> Unit
+    metrics: HealthMetrics
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        // Action Buttons
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Button(
-                onClick = onRefresh,
-                modifier = Modifier.weight(1f)
-            ) {
-                Icon(Icons.Default.Refresh, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Sync Data")
-            }
-            OutlinedButton(
-                onClick = onLogout,
-                modifier = Modifier.weight(1f)
-            ) {
-                Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Logout")
-            }
-        }
-
         Text(
             text = "Today's metrics",
             style = MaterialTheme.typography.titleLarge,

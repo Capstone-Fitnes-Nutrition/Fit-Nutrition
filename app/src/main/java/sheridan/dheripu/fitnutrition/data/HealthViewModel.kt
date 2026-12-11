@@ -18,6 +18,7 @@ import sheridan.dheripu.fitnutrition.BuildConfig
 import sheridan.dheripu.fitnutrition.model.HealthMetrics
 import sheridan.dheripu.fitnutrition.model.health.HealthAlert
 import sheridan.dheripu.fitnutrition.model.health.HealthAlertEvaluator
+import sheridan.dheripu.fitnutrition.model.health.WatchSource
 import sheridan.dheripu.fitnutrition.repository.HealthRepository
 import sheridan.dheripu.fitnutrition.repository.MockHealthOverrideStore
 import java.time.LocalDate
@@ -55,6 +56,11 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
     private val _weeklyMetrics = MutableStateFlow<List<HealthMetrics>>(emptyList())
     val weeklyMetrics: StateFlow<List<HealthMetrics>> = _weeklyMetrics.asStateFlow()
 
+    private val _sources = MutableStateFlow<List<WatchSource>>(emptyList())
+
+    /** Apps and devices that wrote today's records, watches first. */
+    val sources: StateFlow<List<WatchSource>> = _sources.asStateFlow()
+
     /** BR4 and BR5 alerts, updated whenever the metrics change. */
     val alerts: StateFlow<List<HealthAlert>> =
         combine(_healthMetrics, _weeklyMetrics) { today, week ->
@@ -80,6 +86,7 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
         settings.edit().putBoolean(KEY_USE_MOCK, enabled).apply()
         _useMockData.value = enabled
         _healthMetrics.value = null
+        _sources.value = emptyList()
         _errorMessage.value = null
         checkAuthentication()
     }
@@ -119,12 +126,17 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
             result
                 .onSuccess { metrics ->
                     _healthMetrics.value = metrics
+                    loadSources()
                     persistInBackground(metrics)
                 }
                 .onFailure { error ->
                     _errorMessage.value = error.message ?: "Could not sync your health data."
                 }
         }
+    }
+
+    private fun loadSources() {
+        viewModelScope.launch { _sources.value = source.sourcesFor(today()) }
     }
 
     private fun persistInBackground(today: HealthMetrics) {
@@ -167,6 +179,7 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
         source.disconnect()
         _isAuthenticated.value = false
         _healthMetrics.value = null
+        _sources.value = emptyList()
         _errorMessage.value = null
     }
 
