@@ -27,6 +27,7 @@ import sheridan.dheripu.fitnutrition.model.WorkoutItem
 import sheridan.dheripu.fitnutrition.model.WorkoutRecommendationContext
 import sheridan.dheripu.fitnutrition.model.recommendation.FeedbackAction
 import sheridan.dheripu.fitnutrition.model.recommendation.RecommendationFeedback
+import sheridan.dheripu.fitnutrition.model.recommendation.SwipeDirection
 import sheridan.dheripu.fitnutrition.repository.RecommendationDataSource
 
 /**
@@ -218,9 +219,82 @@ class RecommendationDismissalTest {
         assertEquals(listOf(target.itemId), refreshed.dismissed.map { it.itemId })
     }
 
+    @Test
+    fun `a right swipe records a like and logs nothing to the diary`() = runTest(dispatcher) {
+        val viewModel = viewModel()
+        viewModel.loadMeals()
+        advanceUntilIdle()
+        val target = meals(viewModel).items.first()
+
+        viewModel.swipe(target.recommendationId, SwipeDirection.RIGHT)
+        advanceUntilIdle()
+
+        assertTrue(
+            source.recorded.any {
+                it.action == FeedbackAction.ACCEPTED && it.itemId == target.itemId
+            }
+        )
+        assertEquals(0, source.mealsLogged)
+    }
+
+    @Test
+    fun `a liked suggestion leaves the card without an undo or a dismissed entry`() =
+        runTest(dispatcher) {
+            val viewModel = viewModel()
+            viewModel.loadMeals()
+            advanceUntilIdle()
+            val target = meals(viewModel).items.first()
+
+            viewModel.swipe(target.recommendationId, SwipeDirection.RIGHT)
+            advanceUntilIdle()
+
+            val state = meals(viewModel)
+            assertTrue(state.items.none { it.recommendationId == target.recommendationId })
+            assertTrue(state.dismissed.isEmpty())
+            assertNull(state.undoableId)
+        }
+
+    @Test
+    fun `a left swipe is a dismissal with undo`() = runTest(dispatcher) {
+        val viewModel = viewModel()
+        viewModel.loadMeals()
+        advanceUntilIdle()
+        val target = meals(viewModel).items.first()
+
+        viewModel.swipe(target.recommendationId, SwipeDirection.LEFT)
+        advanceUntilIdle()
+
+        val state = meals(viewModel)
+        assertEquals(target.recommendationId, state.undoableId)
+        assertEquals(listOf(target), state.dismissed)
+        assertTrue(
+            source.recorded.any {
+                it.action == FeedbackAction.DISMISSED && it.itemId == target.itemId
+            }
+        )
+    }
+
+    @Test
+    fun `liking an exercise records it as accepted`() = runTest(dispatcher) {
+        val viewModel = viewModel()
+        viewModel.loadWorkout()
+        advanceUntilIdle()
+        val target = (viewModel.state.value as RecommendationUiState.Workout).items.first()
+
+        viewModel.swipe(target.recommendationId, SwipeDirection.RIGHT)
+        advanceUntilIdle()
+
+        assertTrue(
+            source.recorded.any {
+                it.action == FeedbackAction.ACCEPTED && it.itemId == target.itemId
+            }
+        )
+    }
+
     private class FakeSource : RecommendationDataSource {
         var feedbackError: Exception? = null
         val recorded = mutableListOf<RecommendationFeedback>()
+        var mealsLogged = 0
 
         override suspend fun mealContext(userId: String) = ContextPreparation.Ready(
             RecommendationRequest(
@@ -277,7 +351,9 @@ class RecommendationDismissalTest {
             recorded += events
         }
 
-        override suspend fun logMeal(userId: String, log: NutritionLog) = Unit
+        override suspend fun logMeal(userId: String, log: NutritionLog) {
+            mealsLogged++
+        }
 
         override suspend fun logWorkout(userId: String, item: WorkoutItem) = Unit
 

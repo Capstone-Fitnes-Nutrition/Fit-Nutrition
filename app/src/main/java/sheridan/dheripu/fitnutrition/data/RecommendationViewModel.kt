@@ -22,6 +22,7 @@ import sheridan.dheripu.fitnutrition.model.RecipeFilters
 import sheridan.dheripu.fitnutrition.model.RecommendationResponse
 import sheridan.dheripu.fitnutrition.model.WorkoutItem
 import sheridan.dheripu.fitnutrition.model.recommendation.FeedbackAction
+import sheridan.dheripu.fitnutrition.model.recommendation.SwipeDirection
 import sheridan.dheripu.fitnutrition.model.recommendation.MealPick
 import sheridan.dheripu.fitnutrition.model.recommendation.MealRecommendationEngine
 import sheridan.dheripu.fitnutrition.model.recommendation.MealRules
@@ -158,55 +159,93 @@ class RecommendationViewModel(
      */
     fun dismiss(recommendationId: String, reason: String = "") {
         val userId = userIdProvider() ?: return
-        // Reason: logging that a replacement was shown is a suspend call, so the swap is
-        // decided here and recorded with the dismissal in the one coroutine below.
-        var shown: ScoredRecommendation<*>? = null
-        val (dismissed, type) = when (val current = _state.value) {
+        val dismissed = swapOut(recommendationId, keepForUndo = true) ?: return
+        sessionDismissals[dismissed.item.itemId] = clock()
+        record(userId, dismissed, FeedbackAction.DISMISSED, reason)
+    }
+
+    /**
+     * A swipe right: the user likes the look of it but is not logging it yet. Records an
+     * ACCEPTED event, which the research learner reads as a 0.7 reward, and moves the next
+     * ranked suggestion into the freed slot. Nothing is logged to the diary.
+     */
+    fun like(recommendationId: String) {
+        val userId = userIdProvider() ?: return
+        val liked = swapOut(recommendationId, keepForUndo = false) ?: return
+        record(userId, liked, FeedbackAction.ACCEPTED)
+    }
+
+    /** Routes a swipe to the matching feedback. */
+    fun swipe(recommendationId: String, direction: SwipeDirection) = when (direction) {
+        SwipeDirection.RIGHT -> like(recommendationId)
+        SwipeDirection.LEFT -> dismiss(recommendationId)
+    }
+
+    private class SwappedOut(
+        val item: ScoredRecommendation<*>,
+        val type: RecommendationType,
+        val replacement: ScoredRecommendation<*>?
+    )
+
+    /**
+     * Takes a suggestion off the card and fills the slot from the reserves.
+     *
+     * Reason: a dismissal used to leave a gap, and enough of them emptied the card with nothing
+     * to refill it. The engine already ranked more than it showed, so the next best one takes
+     * the freed slot without another request.
+     */
+    private fun swapOut(recommendationId: String, keepForUndo: Boolean): SwappedOut? {
+        return when (val current = _state.value) {
             is RecommendationUiState.Meals -> {
                 val item = current.items.firstOrNull { it.recommendationId == recommendationId }
-                    ?: return
-                // Reason: a dismissal used to leave a gap, and enough of them emptied the card
-                // with nothing to refill it. The engine already ranked more than it showed, so
-                // the next best one takes the freed slot without another request.
+                    ?: return null
                 val replacement = current.reserves.firstOrNull()
                 _state.value = current.copy(
                     items = current.items - item + listOfNotNull(replacement),
                     reserves = current.reserves.drop(1),
-                    dismissed = listOf(item) + current.dismissed,
-                    undoableId = recommendationId,
+                    dismissed = if (keepForUndo) listOf(item) + current.dismissed
+                        else current.dismissed,
+                    undoableId = if (keepForUndo) recommendationId else current.undoableId,
                     notice = refilledNotice(replacement?.item?.recipe?.title, current.reserves)
                 )
-                shown = replacement
-                item to RecommendationType.MEAL
+                SwappedOut(item, RecommendationType.MEAL, replacement)
             }
             is RecommendationUiState.Workout -> {
                 val item = current.items.firstOrNull { it.recommendationId == recommendationId }
-                    ?: return
+                    ?: return null
                 val replacement = current.reserves.firstOrNull()
                 _state.value = current.copy(
                     items = current.items - item + listOfNotNull(replacement),
                     reserves = current.reserves.drop(1),
-                    dismissed = listOf(item) + current.dismissed,
-                    undoableId = recommendationId,
+                    dismissed = if (keepForUndo) listOf(item) + current.dismissed
+                        else current.dismissed,
+                    undoableId = if (keepForUndo) recommendationId else current.undoableId,
                     notice = refilledNotice(
                         replacement?.item?.exercise?.name?.replaceFirstChar(Char::uppercase),
                         current.reserves
                     )
                 )
-                shown = replacement
-                item to RecommendationType.WORKOUT
+                SwappedOut(item, RecommendationType.WORKOUT, replacement)
             }
-            else -> return
+            else -> null
         }
-        sessionDismissals[dismissed.itemId] = clock()
-        val replacement = shown
+    }
+
+    /**
+     * Logs the reaction, and that a replacement was shown, in one coroutine. Logging is a
+     * suspend call, so the swap itself happens first in [swapOut].
+     */
+    private fun record(
+        userId: String,
+        out: SwappedOut,
+        action: FeedbackAction,
+        reason: String = ""
+    ) {
         viewModelScope.launch {
             attempt {
-                dataSource.recordFeedback(
-                    userId, listOf(event(dismissed, type, FeedbackAction.DISMISSED, reason))
-                )
+                dataSource.recordFeedback(userId, listOf(event(out.item, out.type, action, reason)))
             }
-            if (replacement != null) attempt { recordShown(userId, type, listOf(replacement)) }
+            out.replacement?.let { attempt { recordShown(userId, out.type, listOf(it)) } }
         }
     }
 

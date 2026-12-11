@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -104,7 +105,9 @@ fun FitnessScreen(
                 onDismiss = { recommendationViewModel.dismiss(it) },
                 onRestore = { recommendationViewModel.restore(it) },
                 onDismissUndo = { recommendationViewModel.clearUndo() },
-                onNavigateToProfile = onNavigateToProfile
+                onNavigateToProfile = onNavigateToProfile,
+                icon = Icons.Default.FitnessCenter,
+                onSwipe = recommendationViewModel::swipe
             )
         }
 

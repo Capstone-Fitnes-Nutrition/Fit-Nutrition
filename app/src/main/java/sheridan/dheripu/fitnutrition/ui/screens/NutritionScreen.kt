@@ -99,6 +99,8 @@ fun NutritionScreen(
                 onRestore = { recommendationViewModel.restore(it) },
                 onDismissUndo = { recommendationViewModel.clearUndo() },
                 onNavigateToProfile = onNavigateToProfile,
+                icon = Icons.Default.Restaurant,
+                onSwipe = recommendationViewModel::swipe,
                 onOpen = { id ->
                     (recommendationState as? RecommendationUiState.Meals)?.items
                         ?.firstOrNull { it.recommendationId == id }

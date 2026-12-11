@@ -1,8 +1,7 @@
 package sheridan.dheripu.fitnutrition.ui.screens
 
 import androidx.compose.foundation.clickable
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -13,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.HorizontalDivider
@@ -23,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -38,7 +39,7 @@ import sheridan.dheripu.fitnutrition.model.recommendation.MealPick
 import sheridan.dheripu.fitnutrition.model.recommendation.PrescribedExercise
 import sheridan.dheripu.fitnutrition.model.recommendation.ScoreBreakdown
 import sheridan.dheripu.fitnutrition.model.recommendation.ScoredRecommendation
-import sheridan.dheripu.fitnutrition.model.recommendation.SemanticMatcher
+import sheridan.dheripu.fitnutrition.model.recommendation.SwipeDirection
 
 /** One suggestion row as the card renders it, independent of meal or workout. */
 private data class SuggestionRow(
@@ -70,20 +71,40 @@ fun RecommendationCard(
     onRestore: (String) -> Unit = {},
     onDismissUndo: () -> Unit = {},
     onNavigateToProfile: () -> Unit = {},
-    onOpen: ((String) -> Unit)? = null
+    onOpen: ((String) -> Unit)? = null,
+    icon: ImageVector? = null,
+    onSwipe: ((String, SwipeDirection) -> Unit)? = null
 ) {
-    Card(modifier = modifier.fillMaxWidth()) {
+    // Reason: same container and header pattern as the Health tab's metric cards, so the
+    // suggestion cards read as part of one app.
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    icon?.let {
+                        Icon(it, contentDescription = null, modifier = Modifier.size(20.dp),
+                            tint = MaterialTheme.colorScheme.primary)
+                    }
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
                 TextButton(
                     onClick = onGenerate,
                     enabled = state != RecommendationUiState.Loading
@@ -93,7 +114,7 @@ fun RecommendationCard(
             }
             RecommendationBody(
                 state, acceptLabel, onAccept, onDismiss, onRestore, onDismissUndo,
-                onNavigateToProfile, onOpen
+                onNavigateToProfile, onOpen, onSwipe
             )
         }
     }
@@ -108,7 +129,8 @@ private fun RecommendationBody(
     onRestore: (String) -> Unit,
     onDismissUndo: () -> Unit,
     onNavigateToProfile: () -> Unit,
-    onOpen: ((String) -> Unit)?
+    onOpen: ((String) -> Unit)?,
+    onSwipe: ((String, SwipeDirection) -> Unit)?
 ) {
     val bodyModifier = Modifier.padding(top = 8.dp)
     when (state) {
@@ -144,7 +166,8 @@ private fun RecommendationBody(
             onAccept = onAccept,
             onDismiss = onDismiss,
             onRestore = onRestore,
-            onDismissUndo = onDismissUndo
+            onDismissUndo = onDismissUndo,
+            onSwipe = onSwipe
         )
         is RecommendationUiState.Workout -> SuggestionList(
             rows = state.items.map { it.workoutRow(state.handledIds) },
@@ -157,7 +180,8 @@ private fun RecommendationBody(
             onAccept = onAccept,
             onDismiss = onDismiss,
             onRestore = onRestore,
-            onDismissUndo = onDismissUndo
+            onDismissUndo = onDismissUndo,
+            onSwipe = onSwipe
         )
     }
 }
@@ -193,8 +217,10 @@ private fun SuggestionList(
     onDismiss: (String) -> Unit,
     onRestore: (String) -> Unit,
     onDismissUndo: () -> Unit,
-    onOpen: ((String) -> Unit)?
+    onOpen: ((String) -> Unit)?,
+    onSwipe: ((String, SwipeDirection) -> Unit)?
 ) {
+    val hint = rememberSwipeHintState()
     Column(
         modifier = Modifier.padding(top = 4.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -226,7 +252,20 @@ private fun SuggestionList(
         }
         // Reason: spacing separates these, not rules. A divider between every suggestion drew
         // more lines than there were suggestions, and the card already bounds the group.
-        rows.forEach { row -> SuggestionItem(row, acceptLabel, onAccept, onDismiss, onOpen) }
+        if (onSwipe != null && hint.show && rows.any { !it.handled }) SwipeHint()
+        rows.forEach { row ->
+            // Reason: the key makes a swiped-away card's offset leave with it, so the
+            // replacement starts centred instead of inheriting the slide.
+            key(row.id) {
+                SwipeableSuggestion(
+                    enabled = onSwipe != null && !row.handled,
+                    onSwipe = { direction ->
+                        hint.swiped()
+                        onSwipe?.invoke(row.id, direction)
+                    }
+                ) { SuggestionItem(row, acceptLabel, onAccept, onDismiss, onOpen) }
+            }
+        }
         if (dismissedRows.isNotEmpty()) {
             HorizontalDivider()
             DismissedSection(dismissedRows, onRestore)
@@ -370,7 +409,7 @@ private fun SuggestionHeader(
         // summary line and given the weight it was always carrying.
         Text(
             text = row.metric.lead,
-            style = MaterialTheme.typography.titleSmall,
+            style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.primary,
             textAlign = TextAlign.End
@@ -404,47 +443,6 @@ private fun SuggestionActions(
             TextButton(onClick = { onAccept(row.id) }) {
                 Text(acceptLabel, fontWeight = FontWeight.SemiBold)
             }
-        }
-    }
-}
-
-/**
- * A single reason the engine gave, shown as a quiet tag. The on-device AI match gets the
- * green container and a sparkle so it can be picked out among the rule-based reasons.
- */
-@Composable
-private fun ReasonTag(reason: String) {
-    val isAiMatch = reason == SemanticMatcher.REASON
-    Surface(
-        shape = RoundedCornerShape(8.dp),
-        color = if (isAiMatch) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceVariant
-        }
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            if (isAiMatch) {
-                Icon(
-                    imageVector = Icons.Default.AutoAwesome,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.size(14.dp)
-                )
-            }
-            Text(
-                text = reason,
-                style = MaterialTheme.typography.labelMedium,
-                color = if (isAiMatch) {
-                    MaterialTheme.colorScheme.onPrimaryContainer
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                }
-            )
         }
     }
 }
