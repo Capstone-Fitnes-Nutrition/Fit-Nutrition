@@ -1,0 +1,78 @@
+{'catalogue_items': 60179, 'users': 238631}
+knn (np.float64(0.0129), 50, 50) 49
+als (np.float64(0.0117), 64, 0.1, 5) 265
+bpr (np.float64(0.0026), 128, 0.05) 332
+blend weights {'knn': 0.25, 'profile': 0.0, 'log_pop': 1.0, 'health': 0.0} {'w': [0.25, 0, 1.0, 0], 'HR10': np.float64(0.0241), 'NDCG10': np.float64(0.0136), 'mean_FSA_top10': np.float64(8.59)}
+quiz 0.0 {'n': 8000, 'HR10': np.float64(0.0232), 'NDCG10': np.float64(0.0111), 'coverage': 10, 'mean_FSA_top10': 10.0} 845
+{
+ "test/popularity": {
+  "n": 19773,
+  "HR10": 0.0232,
+  "NDCG10": 0.0117,
+  "coverage": 52,
+  "mean_FSA_top10": 9.95
+ },
+ "test/itemknn": {
+  "n": 19773,
+  "HR10": 0.0193,
+  "NDCG10": 0.0109,
+  "coverage": 21866,
+  "mean_FSA_top10": 8.32
+ },
+ "test/als": {
+  "n": 19773,
+  "HR10": 0.02,
+  "NDCG10": 0.0099,
+  "coverage": 749,
+  "mean_FSA_top10": 8.53
+ },
+ "test/bpr": {
+  "n": 19773,
+  "HR10": 0.0037,
+  "NDCG10": 0.0019,
+  "coverage": 31869,
+  "mean_FSA_top10": 7.99
+ },
+ "test/flavour profile only": {
+  "n": 19773,
+  "HR10": 0.0006,
+  "NDCG10": 0.0002,
+  "coverage": 38766,
+  "mean_FSA_top10": 7.94
+ },
+ "test/learned blend": {
+  "n": 19773,
+  "HR10": 0.0222,
+  "NDCG10": 0.0123,
+  "coverage": 13961,
+  "mean_FSA_top10": 8.64
+ },
+ "test/learned blend + health 0.15": {
+  "n": 19773,
+  "HR10": 0.022,
+  "NDCG10": 0.0122,
+  "coverage": 14048,
+  "mean_FSA_top10": 8.51
+ },
+ "test/learned blend + health 0.5": {
+  "n": 19773,
+  "HR10": 0.0221,
+  "NDCG10": 0.012,
+  "coverage": 14120,
+  "mean_FSA_top10": 8.2
+ },
+ "test/cold-start quiz": {
+  "n": 19773,
+  "HR10": 0.0224,
+  "NDCG10": 0.0112,
+  "coverage": 10,
+  "mean_FSA_top10": 10.0
+ },
+ "test/cold-start popularity": {
+  "n": 19773,
+  "HR10": 0.0224,
+  "NDCG10": 0.0112,
+  "coverage": 10,
+  "mean_FSA_top10": 10.0
+ }
+}

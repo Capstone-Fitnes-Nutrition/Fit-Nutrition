@@ -1,0 +1,106 @@
+{
+ "results": {
+  "random": {
+   "HR10": 0.044
+  },
+  "popularity (by goal)": {
+   "n": 1593,
+   "HR10": 0.383,
+   "NDCG10": 0.25
+  },
+  "pairing only (item-kNN)": {
+   "n": 1593,
+   "HR10": 0.462,
+   "NDCG10": 0.307
+  },
+  "style profile only": {
+   "n": 1593,
+   "HR10": 0.191,
+   "NDCG10": 0.108
+  },
+  "done before only": {
+   "n": 1593,
+   "HR10": 0.38,
+   "NDCG10": 0.235
+  },
+  "learned blend (5-fold by program)": {
+   "n": 1593,
+   "HR10": 0.478,
+   "NDCG10": 0.302
+  }
+ },
+ "weights": {
+  "pairing": 0.7002999782562256,
+  "goal_popularity": 0.36550000309944153,
+  "style_profile": 0.01080000028014183,
+  "done_before": 0.16279999911785126,
+  "intercept": -6.2353
+ },
+ "split_templates": {
+  "3": {
+   "programs": 25,
+   "day_types": {
+    "full body": 0.887,
+    "upper": 0.057,
+    "lower": 0.028,
+    "upper push": 0.019,
+    "unknown": 0.009
+   },
+   "exercises_per_day": {
+    "median": 4.0,
+    "p25": 3.0,
+    "p75": 5.0
+   }
+  },
+  "4": {
+   "programs": 26,
+   "day_types": {
+    "full body": 0.468,
+    "upper": 0.184,
+    "lower": 0.17,
+    "upper push": 0.113,
+    "unknown": 0.05,
+    "upper pull": 0.014
+   },
+   "exercises_per_day": {
+    "median": 4.0,
+    "p25": 3.0,
+    "p75": 6.0
+   }
+  },
+  "5": {
+   "programs": 10,
+   "day_types": {
+    "full body": 0.493,
+    "upper": 0.194,
+    "upper push": 0.179,
+    "lower": 0.119,
+    "upper pull": 0.015
+   },
+   "exercises_per_day": {
+    "median": 5.0,
+    "p25": 4.0,
+    "p75": 6.0
+   }
+  },
+  "6": {
+   "programs": 4,
+   "day_types": {
+    "upper push": 0.286,
+    "lower": 0.286,
+    "full body": 0.214,
+    "upper": 0.143,
+    "upper pull": 0.071
+   },
+   "exercises_per_day": {
+    "median": 6.0,
+    "p25": 5.0,
+    "p75": 6.75
+   }
+  },
+  "compound_first_share": 0.91
+ },
+ "programs": 66,
+ "days": 330,
+ "items": 227
+}
