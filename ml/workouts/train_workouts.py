@@ -95,16 +95,29 @@ print('test cases', len(cases), flush=True)
 def zs(F):  # per-case standardisation so weights are comparable
     return (F - F.mean(0)) / (F.std(0) + 1e-9)
 
+def pick_rank(s, tgt):
+    """Rank of the exercise they actually picked (ties count half) and the chance we score it
+    above a random exercise they did not pick (AUC)."""
+    t = s[tgt]; fin = np.isfinite(s)
+    rank = 1 + (s > t).sum() + 0.5 * ((s == t).sum() - 1)
+    return rank, 1 - (rank - 1) / max(fin.sum() - 1, 1)
+
+def summarise(h, nd, ranks, aucs):
+    n = len(ranks); ranks = np.array(ranks)
+    return dict(n=n, top1=round(float((ranks <= 1).mean()), 3), HR10=round(h / n, 3), NDCG10=round(nd / n, 3),
+                pick_vs_random=round(float(np.mean(aucs)), 3), median_rank=float(np.median(ranks)))
+
 def rank_eval(scorefn, name):
-    h = nd = 0
+    h = nd = 0; ranks = []; aucs = []
     for p, F, tgt, ctx in cases:
         s = scorefn(F).astype(float); s[ctx] = -np.inf
         top = np.argsort(-s)[:10]
         if tgt in top: h += 1; nd += 1 / np.log2(list(top).index(tgt) + 2)
-    n = len(cases); return dict(n=n, HR10=round(h / n, 3), NDCG10=round(nd / n, 3))
+        r, a = pick_rank(s, tgt); ranks.append(r); aucs.append(a)
+    return summarise(h, nd, ranks, aucs)
 
 res = {}
-res['random'] = dict(HR10=round(10 / nI, 3))
+res['random'] = dict(top1=round(1 / nI, 4), HR10=round(10 / nI, 3), pick_vs_random=0.5, median_rank=nI / 2)
 res['popularity (by goal)'] = rank_eval(lambda F: F[:, 1], 'pop')
 res['pairing only (item-kNN)'] = rank_eval(lambda F: F[:, 0], 'pair')
 res['style profile only'] = rank_eval(lambda F: F[:, 2], 'style')
@@ -120,12 +133,13 @@ def train_lr(exclude_fold):
         for i in neg: X.append(Z[i]); y.append(0)
     return LogisticRegression(max_iter=2000).fit(np.array(X), np.array(y))
 models = {f: train_lr(f) for f in range(5)}
-h = nd = 0
+h = nd = 0; ranks = []; aucs = []
 for p, F, tgt, ctx in cases:
     s = zs(F) @ models[folds[p]].coef_[0]; s = s.astype(float); s[ctx] = -np.inf
     top = np.argsort(-s)[:10]
     if tgt in top: h += 1; nd += 1 / np.log2(list(top).index(tgt) + 2)
-res['learned blend (5-fold by program)'] = dict(n=len(cases), HR10=round(h / len(cases), 3), NDCG10=round(nd / len(cases), 3))
+    r, a = pick_rank(s, tgt); ranks.append(r); aucs.append(a)
+res['learned blend (5-fold by program)'] = summarise(h, nd, ranks, aucs)
 final = train_lr(-1)
 weights = dict(zip(FEATS, final.coef_[0].round(4).tolist())); weights['intercept'] = round(float(final.intercept_[0]), 4)
 print(json.dumps(res, indent=1), weights, flush=True)

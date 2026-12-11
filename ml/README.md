@@ -50,4 +50,6 @@ The blend ranks the hidden recipe better than popularity (NDCG +5%) while recomm
 
 Workouts (68 Liftosaur programs, 1,593 hidden-exercise cases): learned blend HR@10 .478 vs popularity .383 vs random .044. Simulated users (on-phone learner): HR@5 .537 in week 1 to .691 by week 5, vs fixed model .652.
 
+How to read these: we score picks, not stars. Food.com ratings are 94% four or five stars, so a rating only decides whether a recipe counts as one the user picked. Every number is a chance about the recipe the user actually cooked next, hidden from the model: HR@10 = .022 means a 2.2% chance it is in our top 10 out of 60,179 (random: 0.02%, so about 110x random). The training scripts also report `top1` (the chance it is our first suggestion), `pick_vs_random` (the chance we rank it above a random recipe they did not pick; 0.5 is a coin flip) and `median_rank` (where it lands in the whole catalogue). Those three columns fill in on the next training run.
+
 Note: a logistic-regression blend on sampled negatives was tried first; it collapsed to popularity, because uniform negatives are mostly unpopular items. Weights are therefore chosen by grid search on validation NDCG@10.

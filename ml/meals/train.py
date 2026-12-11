@@ -5,7 +5,11 @@ Models: popularity, item-kNN (Sarwar 2001), ALS (Hu, Koren & Volinsky 2008), BPR
 flavour profile (content-based user profile, Pazzani & Billsus 2007), learned blend (logistic regression).
 Protocol: time split (each user's last liked -> test, previous liked -> validation), hyper-parameters
 chosen on validation only, final numbers on test with models refit on train+validation.
-Metrics: HR@10, NDCG@10, catalogue coverage, mean FSA points of the top 10 (4 best .. 12 worst).
+Metrics: HR@10, NDCG@10, catalogue coverage, mean FSA points of the top 10 (4 best .. 12 worst), and
+pick metrics that read as chances rather than stars (Food.com stars are ~94% positive, so stars only
+decide what counts as a pick): top1 = chance the recipe they cooked next is our #1, HR10 = chance it is
+in our top 10, pick_vs_random (AUC) = chance we rank it above a random recipe they did not pick,
+median_rank = where it lands out of the whole catalogue.
 """
 import json, sys, time
 import numpy as np, pandas as pd, scipy.sparse as sp
@@ -76,19 +80,26 @@ def evaluate(score_fn, eval_df, H, sample=None, extra=None):
     d = eval_df[eval_df.recipe_id.isin(iid.index)]
     if sample: d = d.sample(min(sample, len(d)), random_state=0)
     us = uid[d.member_id].values; ts = iid[d.recipe_id].values
-    hits = ndcg = 0.0; rec_items = set(); fsas = []
+    hits = ndcg = 0.0; rec_items = set(); fsas = []; ranks = []; aucs = []
     for s0 in range(0, len(us), 400):
         ub = us[s0:s0 + 400]; tb = ts[s0:s0 + 400]
         S = score_fn(ub)
         seen = H[ub]
         S[seen.nonzero()] = -np.inf
+        # Reason: rank of the recipe they actually picked; ties count half so flat scores aren't flattered.
+        t = S[np.arange(len(tb)), tb][:, None]
+        above = (S > t).sum(1); ties = (S == t).sum(1) - 1
+        rank = 1 + above + 0.5 * ties; cand = np.isfinite(S).sum(1)
+        ranks.append(rank); aucs.append(1 - (rank - 1) / np.maximum(cand - 1, 1))
         top = np.argpartition(-S, K, axis=1)[:, :K]
         top = np.take_along_axis(top, np.argsort(-np.take_along_axis(S, top, 1), 1), 1)
         hit = top == tb[:, None]
         hits += hit.any(1).sum(); ndcg += (hit / np.log2(np.arange(2, K + 2))).sum()
         rec_items.update(np.unique(top).tolist()); fsas.append(fsa[top].mean(1))
-    n = len(us)
-    return dict(n=int(n), HR10=round(hits / n, 4), NDCG10=round(ndcg / n, 4), coverage=len(rec_items),
+    n = len(us); ranks = np.concatenate(ranks)
+    return dict(n=int(n), top1=round(float((ranks <= 1).mean()), 4), HR10=round(hits / n, 4),
+                NDCG10=round(ndcg / n, 4), pick_vs_random=round(float(np.concatenate(aucs).mean()), 4),
+                median_rank=int(np.median(ranks)), coverage=len(rec_items),
                 mean_FSA_top10=round(float(np.concatenate(fsas).mean()), 2))
 
 def fit_all(hist_df, tune=None):
@@ -103,7 +114,8 @@ t0 = time.time()
 # ---------------- tuning on validation ----------------
 P, N, H, pop, lpop, base = fit_all(tr)
 VS = 8000
-results['random'] = {'HR10': round(K / nI, 5)}
+results['random'] = {'top1': round(1 / nI, 6), 'HR10': round(K / nI, 5), 'pick_vs_random': 0.5,
+                     'median_rank': nI // 2}
 results['val/popularity'] = evaluate(lambda ub: np.tile(lpop, (len(ub), 1)), va, H, VS)
 import os
 FAST = os.environ.get('FAST_TUNE')  # reuse earlier tuning results
