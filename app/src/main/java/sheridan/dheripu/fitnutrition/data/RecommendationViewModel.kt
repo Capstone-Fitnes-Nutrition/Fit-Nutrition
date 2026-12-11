@@ -203,7 +203,8 @@ class RecommendationViewModel(
                 _state.value = current.copy(
                     items = (current.items + item).sortedByDescending { it.score.total },
                     dismissed = current.dismissed - item,
-                    undoableId = current.undoableId.takeIf { it != recommendationId }
+                    undoableId = current.undoableId.takeIf { it != recommendationId },
+                    notice = null
                 )
                 item to RecommendationType.MEAL
             }
@@ -213,7 +214,8 @@ class RecommendationViewModel(
                 _state.value = current.copy(
                     items = (current.items + item).sortedByDescending { it.score.total },
                     dismissed = current.dismissed - item,
-                    undoableId = current.undoableId.takeIf { it != recommendationId }
+                    undoableId = current.undoableId.takeIf { it != recommendationId },
+                    notice = null
                 )
                 item to RecommendationType.WORKOUT
             }
