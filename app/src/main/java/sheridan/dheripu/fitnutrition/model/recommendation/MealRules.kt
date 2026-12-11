@@ -12,7 +12,14 @@ internal object MealRules {
         "gluten" to listOf("wheat", "flour", "bread", "pasta", "barley", "rye", "noodle"),
         "nut" to listOf("almond", "walnut", "cashew", "pecan", "pistachio", "hazelnut"),
         "tree nut" to listOf("almond", "walnut", "cashew", "pecan", "pistachio", "hazelnut"),
-        "shellfish" to listOf("shrimp", "prawn", "crab", "lobster")
+        "shellfish" to listOf("shrimp", "prawn", "crab", "lobster"),
+        // Reason: "grain" used to match only the literal word, so quinoa and rice bowls came
+        // through a grain avoid on both engines. "oats" not "oat", which would block goat cheese.
+        "grain" to listOf(
+            "grain", "quinoa", "rice", "oats", "oatmeal", "wheat", "flour", "bread", "pasta",
+            "noodle", "barley", "rye", "couscous", "bulgur", "millet", "buckwheat", "farro",
+            "spelt", "polenta", "cornmeal", "tortilla", "cereal"
+        )
     )
 
     /** BR2: a recipe must not contain anything the user is allergic to or avoids. */
