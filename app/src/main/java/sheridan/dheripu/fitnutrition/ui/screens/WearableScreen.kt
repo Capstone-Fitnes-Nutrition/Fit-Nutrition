@@ -33,6 +33,7 @@ fun WearableScreen(padding: Modifier = Modifier) {
 
     val context = LocalContext.current
     var syncPhase by rememberSaveable { mutableStateOf(SyncPhase.IDLE) }
+    var showProvider by rememberSaveable { mutableStateOf(false) }
 
     // opens the Health Connect permission screen and gives back what was granted
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -40,6 +41,8 @@ fun WearableScreen(padding: Modifier = Modifier) {
     ) { granted ->
         syncPhase = SyncPhase.IDLE
         viewModel.onPermissionResult(granted)
+        // land on the big provider page so it is obvious where the data now comes from
+        if (granted.isNotEmpty()) showProvider = true
     }
 
     val isAuthenticated by viewModel.isAuthenticated.collectAsStateWithLifecycle()
@@ -81,6 +84,18 @@ fun WearableScreen(padding: Modifier = Modifier) {
         else -> WatchSyncState.NotConnected(available = viewModel.isHealthSourceConfigured)
     }
 
+    if (showProvider) {
+        DataProviderScreen(
+            state = syncState,
+            metrics = healthMetrics,
+            onBack = { showProvider = false },
+            onSync = { syncPhase = SyncPhase.CONNECTING },
+            onOpenHealthConnect = { openHealthConnect(context) },
+            modifier = padding
+        )
+        return
+    }
+
     Column(
         modifier = padding
             .fillMaxSize()
@@ -99,7 +114,8 @@ fun WearableScreen(padding: Modifier = Modifier) {
             state = syncState,
             onSync = { syncPhase = SyncPhase.CONNECTING },
             onOpenHealthConnect = { openHealthConnect(context) },
-            onDisconnect = { viewModel.logout() }
+            onDisconnect = { viewModel.logout() },
+            onShowProvider = { showProvider = true }
         )
 
         // Error Message

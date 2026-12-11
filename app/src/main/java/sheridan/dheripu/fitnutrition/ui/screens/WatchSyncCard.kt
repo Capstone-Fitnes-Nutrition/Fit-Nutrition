@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -74,6 +75,7 @@ fun WatchSyncCard(
     onSync: () -> Unit,
     onOpenHealthConnect: () -> Unit,
     onDisconnect: () -> Unit,
+    onShowProvider: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val connected = state is WatchSyncState.Connected
@@ -96,7 +98,8 @@ fun WatchSyncCard(
                     is WatchSyncState.NotConnected -> NotConnectedBody(shown.available, onSync)
                     is WatchSyncState.Connecting -> ConnectingBody(shown.waitingOnHealthConnect)
                     is WatchSyncState.Connected ->
-                        ConnectedBody(shown, onSync, onOpenHealthConnect, onDisconnect)
+                        ConnectedBody(shown, onSync, onOpenHealthConnect, onDisconnect,
+                            onShowProvider)
                 }
             }
         }
@@ -153,7 +156,8 @@ private fun ConnectedBody(
     state: WatchSyncState.Connected,
     onSync: () -> Unit,
     onOpenHealthConnect: () -> Unit,
-    onDisconnect: () -> Unit
+    onDisconnect: () -> Unit,
+    onShowProvider: () -> Unit
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Icon(
@@ -203,6 +207,11 @@ private fun ConnectedBody(
             }
         }
     }
+    FilledTonalButton(onClick = onShowProvider, modifier = Modifier.fillMaxWidth()) {
+        Icon(Icons.Default.Favorite, contentDescription = null)
+        Spacer(Modifier.width(6.dp))
+        Text("View data provider")
+    }
     if (!state.sampleData) {
         TextButton(onClick = onDisconnect) {
             Icon(Icons.Default.LinkOff, contentDescription = null)
@@ -213,7 +222,7 @@ private fun ConnectedBody(
 }
 
 @Composable
-private fun SourceRow(source: WatchSource) {
+internal fun SourceRow(source: WatchSource) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Icon(
             imageVector = source.deviceKind.icon(source.packageName),
@@ -286,7 +295,7 @@ private fun ChainLink(alpha: Float) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SupportedWatches() {
+internal fun SupportedWatches() {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         WatchSources.SUPPORTED_WATCHES.forEach { name ->
             Surface(
@@ -307,13 +316,13 @@ private fun SupportedWatches() {
 @Preview(showBackground = true)
 @Composable
 private fun WatchSyncCardNotConnectedPreview() {
-    WatchSyncCard(WatchSyncState.NotConnected(available = true), {}, {}, {})
+    WatchSyncCard(WatchSyncState.NotConnected(available = true), {}, {}, {}, {})
 }
 
 @Preview(showBackground = true)
 @Composable
 private fun WatchSyncCardConnectingPreview() {
-    WatchSyncCard(WatchSyncState.Connecting(waitingOnHealthConnect = true), {}, {}, {})
+    WatchSyncCard(WatchSyncState.Connecting(waitingOnHealthConnect = true), {}, {}, {}, {})
 }
 
 @Preview(showBackground = true)
@@ -323,5 +332,5 @@ private fun WatchSyncCardConnectedPreview() {
         WatchSource("com.fitbit.FitbitMobile", "Fitbit", "Google Pixel Watch 2",
             SourceDeviceKind.WATCH)
     )
-    WatchSyncCard(WatchSyncState.Connected(sources, "Dec 11, 2026", false), {}, {}, {})
+    WatchSyncCard(WatchSyncState.Connected(sources, "Dec 11, 2026", false), {}, {}, {}, {})
 }
