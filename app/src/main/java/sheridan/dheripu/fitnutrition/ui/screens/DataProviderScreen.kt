@@ -175,7 +175,6 @@ private fun StatusPill(state: WatchSyncState) {
         } else {
             "Connected" to MaterialTheme.colorScheme.primary
         }
-        is WatchSyncState.Connecting -> "Connecting…" to MaterialTheme.colorScheme.secondary
         is WatchSyncState.NotConnected -> "Not connected" to MaterialTheme.colorScheme.error
     }
     Surface(shape = RoundedCornerShape(50), color = color) {
@@ -311,7 +310,7 @@ private fun DataProviderScreenPreview() {
             SourceDeviceKind.WATCH)
     )
     DataProviderScreen(
-        state = WatchSyncState.Connected(sources, "Dec 11, 2026", sampleData = false),
+        state = WatchSyncState.Connected("Google Pixel Watch 2", sources, "Dec 11", false),
         metrics = HealthMetrics(steps = 7_542, heartRate = 61, sleepMinutes = 432),
         onBack = {},
         onSync = {},

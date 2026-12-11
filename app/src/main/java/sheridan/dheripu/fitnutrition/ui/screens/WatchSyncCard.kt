@@ -1,223 +1,211 @@
 package sheridan.dheripu.fitnutrition.ui.screens
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Watch
-import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import sheridan.dheripu.fitnutrition.model.health.SourceDeviceKind
 import sheridan.dheripu.fitnutrition.model.health.WatchSource
 import sheridan.dheripu.fitnutrition.model.health.WatchSources
+import sheridan.dheripu.fitnutrition.ui.screens.watch.PairingAnimation
 
 /** What the watch card shows. */
 sealed interface WatchSyncState {
     /** Nothing granted yet. [available] is false when Health Connect is missing. */
     data class NotConnected(val available: Boolean) : WatchSyncState
 
-    /** The "connecting to your provider" step; [waitingOnHealthConnect] once it is open. */
-    data class Connecting(val waitingOnHealthConnect: Boolean) : WatchSyncState
-
     data class Connected(
+        val watchName: String,
         val sources: List<WatchSource>,
         val lastSync: String,
-        val sampleData: Boolean
+        val sampleData: Boolean,
+        val syncing: Boolean = false
     ) : WatchSyncState
 }
 
-/**
- * The one place on the Health tab that answers "which watch does the app use": the watch's
- * own app writes to Health Connect, and FitNutrition reads Health Connect.
- */
+/** Top of the Health tab: either the way into the connect walkthrough, or the watch. */
 @Composable
 fun WatchSyncCard(
     state: WatchSyncState,
+    onConnect: () -> Unit,
     onSync: () -> Unit,
-    onOpenHealthConnect: () -> Unit,
-    onDisconnect: () -> Unit,
     onShowProvider: () -> Unit,
+    onDisconnect: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val connected = state is WatchSyncState.Connected
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = if (connected) {
-                MaterialTheme.colorScheme.secondaryContainer
-            } else {
-                MaterialTheme.colorScheme.primaryContainer
-            }
-        )
+    when (state) {
+        is WatchSyncState.NotConnected -> ConnectPrompt(state.available, onConnect, modifier)
+        is WatchSyncState.Connected ->
+            ConnectedWatch(state, onSync, onShowProvider, onDisconnect, modifier)
+    }
+}
+
+@Composable
+private fun ConnectPrompt(available: Boolean, onConnect: () -> Unit, modifier: Modifier) {
+    Surface(
+        shape = RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.primaryContainer,
+        modifier = modifier.fillMaxWidth()
     ) {
-        AnimatedContent(targetState = state, label = "watchSync") { shown ->
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                when (shown) {
-                    is WatchSyncState.NotConnected -> NotConnectedBody(shown.available, onSync)
-                    is WatchSyncState.Connecting -> ConnectingBody(shown.waitingOnHealthConnect)
-                    is WatchSyncState.Connected ->
-                        ConnectedBody(shown, onSync, onOpenHealthConnect, onDisconnect,
-                            onShowProvider)
-                }
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            PairingAnimation(active = false, nodeColor = MaterialTheme.colorScheme.surface)
+            Text(
+                "Connect your watch",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                "Fitbit, Pixel Watch, Galaxy Watch and more, through Health Connect. " +
+                    "Takes about a minute.",
+                style = MaterialTheme.typography.bodyLarge
+            )
+            Button(
+                onClick = onConnect,
+                modifier = Modifier.fillMaxWidth().height(56.dp)
+            ) { Text("Connect a watch", style = MaterialTheme.typography.titleMedium) }
+            if (!available) {
+                Text(
+                    "Health Connect isn't on this phone yet, so only the sample watch works.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
             }
         }
     }
 }
 
 @Composable
-private fun NotConnectedBody(available: Boolean, onSync: () -> Unit) {
-    ProviderChain(active = false)
-    Text("Sync your watch", style = MaterialTheme.typography.titleLarge)
-    Text(
-        text = "Your watch's own app writes steps, heart rate and sleep to Health Connect, " +
-            "Android's shared health store. FitNutrition reads them from there, so any " +
-            "watch that syncs to Health Connect works.",
-        style = MaterialTheme.typography.bodyMedium
-    )
-    SupportedWatches()
-    Button(onClick = onSync, enabled = available, modifier = Modifier.fillMaxWidth()) {
-        Icon(Icons.Default.Watch, contentDescription = null)
-        Spacer(Modifier.width(8.dp))
-        Text("Sync your watch")
-    }
-    if (!available) {
-        Text(
-            text = "Health Connect is not on this phone. Install it from Play, or switch on " +
-                "sample data below.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.error
-        )
-    }
-}
-
-@Composable
-private fun ConnectingBody(waitingOnHealthConnect: Boolean) {
-    ProviderChain(active = true)
-    Text(
-        text = "Connecting to your watch data provider",
-        style = MaterialTheme.typography.titleLarge
-    )
-    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-    Text(
-        text = if (waitingOnHealthConnect) {
-            "Health Connect is open. Allow FitNutrition to read your activity, heart rate " +
-                "and sleep, then come back here."
-        } else {
-            "Opening Health Connect, where your watch's app keeps its data."
-        },
-        style = MaterialTheme.typography.bodyMedium
-    )
-}
-
-@Composable
-private fun ConnectedBody(
+private fun ConnectedWatch(
     state: WatchSyncState.Connected,
     onSync: () -> Unit,
-    onOpenHealthConnect: () -> Unit,
+    onShowProvider: () -> Unit,
     onDisconnect: () -> Unit,
-    onShowProvider: () -> Unit
+    modifier: Modifier
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(
-            Icons.Default.CheckCircle,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(32.dp)
-        )
-        Spacer(Modifier.width(12.dp))
-        Column {
-            Text(
-                text = if (state.sampleData) "Showing sample watch data" else "Watch connected",
-                style = MaterialTheme.typography.titleLarge
-            )
-            Text(
-                text = if (state.sampleData) {
-                    "Generated in the app, not read from Health Connect"
-                } else {
-                    "Through Health Connect, last synced ${state.lastSync.ifEmpty { "just now" }}"
-                },
-                style = MaterialTheme.typography.bodySmall
-            )
-        }
-    }
-    HorizontalDivider()
-    Text("Data source", style = MaterialTheme.typography.labelLarge)
-    if (state.sources.isEmpty()) {
-        Text(
-            text = "No app has written steps, heart rate or sleep today. Open your watch's " +
-                "app so it syncs into Health Connect, then sync again.",
-            style = MaterialTheme.typography.bodyMedium
-        )
-    } else {
-        state.sources.forEach { SourceRow(it) }
-    }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = onSync, modifier = Modifier.weight(1f)) {
-            Icon(Icons.Default.Sync, contentDescription = null)
-            Spacer(Modifier.width(6.dp))
-            Text("Sync again")
-        }
-        if (!state.sampleData) {
-            OutlinedButton(onClick = onOpenHealthConnect, modifier = Modifier.weight(1f)) {
-                Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null)
-                Spacer(Modifier.width(6.dp))
-                Text("Health Connect")
+    Surface(
+        shape = RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                WatchBadge(if (state.sampleData) Icons.Default.Science else Icons.Default.Watch)
+                Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                    Text(
+                        state.watchName,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = if (state.sampleData) {
+                            "Sample data, not a real watch"
+                        } else {
+                            "Connected via Health Connect · " +
+                                state.lastSync.substringBefore(",").ifEmpty { "now" }
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                IconButton(onClick = onDisconnect) {
+                    Icon(Icons.Default.LinkOff, contentDescription = "Disconnect watch")
+                }
+            }
+            if (!state.sampleData) SourceLine(state.sources)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                CardAction("Sync", Icons.Default.Sync, onSync, Modifier.weight(1f), state.syncing)
+                CardAction("Data provider", Icons.Default.Favorite, onShowProvider,
+                    Modifier.weight(1f))
             }
         }
     }
-    FilledTonalButton(onClick = onShowProvider, modifier = Modifier.fillMaxWidth()) {
-        Icon(Icons.Default.Favorite, contentDescription = null)
-        Spacer(Modifier.width(6.dp))
-        Text("View data provider")
-    }
-    if (!state.sampleData) {
-        TextButton(onClick = onDisconnect) {
-            Icon(Icons.Default.LinkOff, contentDescription = null)
-            Spacer(Modifier.width(6.dp))
-            Text("Disconnect")
+}
+
+@Composable
+private fun SourceLine(sources: List<WatchSource>) {
+    Text(
+        text = if (sources.isEmpty()) {
+            "No watch data in Health Connect yet today."
+        } else {
+            "Data from " + sources.joinToString { it.label }
+        },
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+}
+
+/** Two of these sit side by side, so they share one height and one line of text. */
+@Composable
+private fun CardAction(
+    text: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    busy: Boolean = false
+) {
+    FilledTonalButton(onClick = onClick, enabled = !busy, modifier = modifier.height(48.dp)) {
+        if (busy) {
+            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+        } else {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
         }
+        Spacer(Modifier.width(8.dp))
+        Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun WatchBadge(icon: ImageVector) {
+    Box {
+        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary) {
+            Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) {
+                Icon(icon, null, tint = MaterialTheme.colorScheme.onPrimary)
+            }
+        }
+        // live dot
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.primaryContainer,
+            border = BorderStroke(2.dp, MaterialTheme.colorScheme.surfaceContainerHigh),
+            modifier = Modifier.size(16.dp).align(Alignment.BottomEnd)
+        ) {}
     }
 }
 
@@ -247,66 +235,20 @@ private fun SourceDeviceKind.icon(packageName: String): ImageVector = when {
     else -> Icons.Default.Watch
 }
 
-/** Watch, then Health Connect, then the phone; the links pulse while connecting. */
-@Composable
-private fun ProviderChain(active: Boolean) {
-    val pulse = rememberInfiniteTransition(label = "chain")
-    val alpha by pulse.animateFloat(
-        initialValue = if (active) 0.3f else 1f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(700), RepeatMode.Reverse),
-        label = "chainAlpha"
-    )
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceEvenly,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        ChainNode(Icons.Default.Watch, "Your watch")
-        ChainLink(alpha)
-        ChainNode(Icons.Default.Favorite, "Health Connect")
-        ChainLink(alpha)
-        ChainNode(Icons.Default.PhoneAndroid, "FitNutrition")
-    }
-}
-
-@Composable
-private fun ChainNode(icon: ImageVector, label: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(
-            icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(36.dp)
-        )
-        Text(label, style = MaterialTheme.typography.labelSmall)
-    }
-}
-
-@Composable
-private fun ChainLink(alpha: Float) {
-    Text(
-        text = "• • •",
-        style = MaterialTheme.typography.titleMedium,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.graphicsLayer { this.alpha = alpha }
-    )
-}
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SupportedWatches() {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         WatchSources.SUPPORTED_WATCHES.forEach { name ->
             Surface(
-                shape = MaterialTheme.shapes.small,
-                color = MaterialTheme.colorScheme.surface,
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 modifier = Modifier.padding(bottom = 6.dp)
             ) {
                 Text(
                     text = name,
-                    style = MaterialTheme.typography.labelMedium,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                 )
             }
         }
@@ -321,16 +263,13 @@ private fun WatchSyncCardNotConnectedPreview() {
 
 @Preview(showBackground = true)
 @Composable
-private fun WatchSyncCardConnectingPreview() {
-    WatchSyncCard(WatchSyncState.Connecting(waitingOnHealthConnect = true), {}, {}, {}, {})
-}
-
-@Preview(showBackground = true)
-@Composable
 private fun WatchSyncCardConnectedPreview() {
     val sources = listOf(
         WatchSource("com.fitbit.FitbitMobile", "Fitbit", "Google Pixel Watch 2",
             SourceDeviceKind.WATCH)
     )
-    WatchSyncCard(WatchSyncState.Connected(sources, "Dec 11, 2026", false), {}, {}, {}, {})
+    WatchSyncCard(
+        WatchSyncState.Connected("Google Pixel Watch 2", sources, "Dec 11", false),
+        {}, {}, {}, {}
+    )
 }

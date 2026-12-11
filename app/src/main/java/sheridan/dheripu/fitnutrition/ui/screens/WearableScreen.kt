@@ -22,7 +22,11 @@ import android.content.Context
 import android.widget.Toast
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalContext
-import kotlinx.coroutines.delay
+import androidx.compose.ui.text.font.FontWeight
+import sheridan.dheripu.fitnutrition.model.health.SourceDeviceKind
+import sheridan.dheripu.fitnutrition.ui.screens.watch.ConnectFlowData
+import sheridan.dheripu.fitnutrition.ui.screens.watch.ConnectStep
+import sheridan.dheripu.fitnutrition.ui.screens.watch.ConnectWatchFlow
 import sheridan.dheripu.fitnutrition.model.HealthMetrics
 import androidx.lifecycle.viewmodel.compose.viewModel
 import sheridan.dheripu.fitnutrition.data.HealthViewModel
@@ -32,56 +36,72 @@ fun WearableScreen(padding: Modifier = Modifier) {
     val viewModel: HealthViewModel = viewModel()
 
     val context = LocalContext.current
-    var syncPhase by rememberSaveable { mutableStateOf(SyncPhase.IDLE) }
+    var flowStep by rememberSaveable { mutableStateOf<ConnectStep?>(null) }
     var showProvider by rememberSaveable { mutableStateOf(false) }
+    var accessDenied by rememberSaveable { mutableStateOf(false) }
 
     // opens the Health Connect permission screen and gives back what was granted
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = PermissionController.createRequestPermissionResultContract()
     ) { granted ->
-        syncPhase = SyncPhase.IDLE
         viewModel.onPermissionResult(granted)
-        // land on the big provider page so it is obvious where the data now comes from
-        if (granted.isNotEmpty()) showProvider = true
+        accessDenied = granted.isEmpty()
+        if (granted.isNotEmpty() && flowStep != null) flowStep = ConnectStep.PAIRING
     }
 
     val isAuthenticated by viewModel.isAuthenticated.collectAsStateWithLifecycle()
+    val hasAccess by viewModel.hasAccess.collectAsStateWithLifecycle()
     val healthMetrics by viewModel.healthMetrics.collectAsStateWithLifecycle()
     val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
     val errorMessage by viewModel.errorMessage.collectAsStateWithLifecycle()
     val useMockData by viewModel.useMockData.collectAsStateWithLifecycle()
     val alerts by viewModel.alerts.collectAsStateWithLifecycle()
     val weeklyMetrics by viewModel.weeklyMetrics.collectAsStateWithLifecycle()
-
     val sources by viewModel.sources.collectAsStateWithLifecycle()
+    val selectedWatch by viewModel.selectedWatch.collectAsStateWithLifecycle()
 
     // this also syncs if we're already connected
     LaunchedEffect(Unit) { viewModel.checkAuthentication() }
 
-    // Hold the "connecting" step on screen briefly so it reads, then hand over to Health
-    // Connect. Once permission is granted a sync skips the hand-over and just reads.
-    LaunchedEffect(syncPhase) {
-        if (syncPhase != SyncPhase.CONNECTING) return@LaunchedEffect
-        delay(CONNECTING_HOLD_MILLIS)
-        if (isAuthenticated) {
-            viewModel.fetchHealthMetrics()
-            syncPhase = SyncPhase.IDLE
-        } else {
-            syncPhase = SyncPhase.WAITING_ON_HEALTH_CONNECT
-            permissionLauncher.launch(viewModel.requiredPermissions)
-        }
-    }
-
-    val syncState = when {
-        syncPhase != SyncPhase.IDLE -> WatchSyncState.Connecting(
-            waitingOnHealthConnect = syncPhase == SyncPhase.WAITING_ON_HEALTH_CONNECT
-        )
-        isAuthenticated -> WatchSyncState.Connected(
+    val syncState = if (isAuthenticated) {
+        WatchSyncState.Connected(
+            watchName = sources.firstOrNull { it.deviceKind == SourceDeviceKind.WATCH }
+                ?.deviceName ?: selectedWatch?.displayName ?: "Your watch",
             sources = sources,
             lastSync = healthMetrics?.lastSyncTime.orEmpty(),
-            sampleData = useMockData
+            sampleData = useMockData,
+            syncing = isLoading
         )
-        else -> WatchSyncState.NotConnected(available = viewModel.isHealthSourceConfigured)
+    } else {
+        WatchSyncState.NotConnected(available = viewModel.isHealthSourceConfigured)
+    }
+
+    flowStep?.let { step ->
+        ConnectWatchFlow(
+            step = step,
+            data = ConnectFlowData(
+                selected = selectedWatch,
+                hasAccess = hasAccess,
+                accessDenied = accessDenied,
+                isLoading = isLoading,
+                sources = sources,
+                metrics = healthMetrics
+            ),
+            onStep = { flowStep = it },
+            onSelect = { viewModel.setSelectedWatch(it) },
+            onRequestAccess = {
+                accessDenied = false
+                permissionLauncher.launch(viewModel.requiredPermissions)
+            },
+            onStartSync = { viewModel.reconnect() },
+            onClose = { flowStep = null },
+            onViewProvider = {
+                flowStep = null
+                showProvider = true
+            },
+            modifier = padding
+        )
+        return
     }
 
     if (showProvider) {
@@ -89,7 +109,9 @@ fun WearableScreen(padding: Modifier = Modifier) {
             state = syncState,
             metrics = healthMetrics,
             onBack = { showProvider = false },
-            onSync = { syncPhase = SyncPhase.CONNECTING },
+            onSync = {
+                if (isAuthenticated) viewModel.fetchHealthMetrics() else flowStep = ConnectStep.CHOOSE
+            },
             onOpenHealthConnect = { openHealthConnect(context) },
             modifier = padding
         )
@@ -103,19 +125,19 @@ fun WearableScreen(padding: Modifier = Modifier) {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Header
         Text(
             text = "Your watch",
             style = MaterialTheme.typography.headlineMedium,
-            modifier = Modifier.padding(bottom = 8.dp)
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(bottom = 4.dp)
         )
 
         WatchSyncCard(
             state = syncState,
-            onSync = { syncPhase = SyncPhase.CONNECTING },
-            onOpenHealthConnect = { openHealthConnect(context) },
-            onDisconnect = { viewModel.logout() },
-            onShowProvider = { showProvider = true }
+            onConnect = { flowStep = ConnectStep.CHOOSE },
+            onSync = { viewModel.fetchHealthMetrics() },
+            onShowProvider = { showProvider = true },
+            onDisconnect = { viewModel.logout() }
         )
 
         // Error Message
@@ -154,10 +176,13 @@ fun WearableScreen(padding: Modifier = Modifier) {
             HealthAlertsSection(alerts)
         }
 
-        MockDataToggle(
-            enabled = useMockData,
-            onToggle = { viewModel.setUseMockData(it) }
-        )
+        // the sample watch is picked in the walkthrough; this stays for the demo panel hint
+        if (useMockData) {
+            MockDataToggle(
+                enabled = true,
+                onToggle = { if (!it) viewModel.logout() }
+            )
+        }
 
         if (isAuthenticated) {
             // Health Metrics Section
@@ -176,10 +201,6 @@ fun WearableScreen(padding: Modifier = Modifier) {
         }
     }
 }
-
-private enum class SyncPhase { IDLE, CONNECTING, WAITING_ON_HEALTH_CONNECT }
-
-private const val CONNECTING_HOLD_MILLIS = 1_200L
 
 /** Opens Health Connect's data screen, where the watch's app shows up as a source. */
 private fun openHealthConnect(context: Context) {

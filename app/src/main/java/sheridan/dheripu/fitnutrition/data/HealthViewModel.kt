@@ -18,6 +18,7 @@ import sheridan.dheripu.fitnutrition.BuildConfig
 import sheridan.dheripu.fitnutrition.model.HealthMetrics
 import sheridan.dheripu.fitnutrition.model.health.HealthAlert
 import sheridan.dheripu.fitnutrition.model.health.HealthAlertEvaluator
+import sheridan.dheripu.fitnutrition.model.health.WatchBrand
 import sheridan.dheripu.fitnutrition.model.health.WatchSource
 import sheridan.dheripu.fitnutrition.repository.HealthRepository
 import sheridan.dheripu.fitnutrition.repository.MockHealthOverrideStore
@@ -47,6 +48,11 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
 
     val requiredPermissions: Set<String> get() = source.requiredPermissions
 
+    private val _hasAccess = MutableStateFlow(false)
+
+    /** Whether Health Connect has granted read access, even while the user is disconnected. */
+    val hasAccess: StateFlow<Boolean> = _hasAccess.asStateFlow()
+
     private val _isAuthenticated = MutableStateFlow(false)
     val isAuthenticated: StateFlow<Boolean> = _isAuthenticated.asStateFlow()
 
@@ -55,6 +61,19 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
 
     private val _weeklyMetrics = MutableStateFlow<List<HealthMetrics>>(emptyList())
     val weeklyMetrics: StateFlow<List<HealthMetrics>> = _weeklyMetrics.asStateFlow()
+
+    private val _selectedWatch = MutableStateFlow(
+        WatchBrand.fromName(settings.getString(KEY_WATCH, null))
+    )
+
+    /** The watch picked in the connect walkthrough, kept across restarts. */
+    val selectedWatch: StateFlow<WatchBrand?> = _selectedWatch.asStateFlow()
+
+    fun setSelectedWatch(brand: WatchBrand) {
+        settings.edit().putString(KEY_WATCH, brand.name).apply()
+        _selectedWatch.value = brand
+        setUseMockData(brand.isSample)
+    }
 
     private val _sources = MutableStateFlow<List<WatchSource>>(emptyList())
 
@@ -91,13 +110,25 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
         checkAuthentication()
     }
 
+    // Disconnect in the app only stops reading; the grant itself lives in Health Connect.
+    private var disconnected: Boolean
+        get() = settings.getBoolean(KEY_DISCONNECTED, false)
+        set(value) = settings.edit().putBoolean(KEY_DISCONNECTED, value).apply()
+
     /** Checks permissions and syncs if we're allowed to read. */
     fun checkAuthentication() {
         viewModelScope.launch {
             val connected = source.isConnected()
-            _isAuthenticated.value = connected
-            if (connected) fetchHealthMetrics()
+            _hasAccess.value = connected && !_useMockData.value
+            _isAuthenticated.value = connected && !disconnected
+            if (_isAuthenticated.value) fetchHealthMetrics()
         }
+    }
+
+    /** Called by the connect walkthrough: reading is wanted again. */
+    fun reconnect() {
+        disconnected = false
+        checkAuthentication()
     }
 
     /** Called after the Health Connect permission screen closes. */
@@ -108,6 +139,7 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
         _errorMessage.value = null
+        disconnected = false
         checkAuthentication()
     }
 
@@ -177,6 +209,11 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
 
     fun logout() {
         source.disconnect()
+        disconnected = true
+        if (_useMockData.value) {
+            settings.edit().putBoolean(KEY_USE_MOCK, false).apply()
+            _useMockData.value = false
+        }
         _isAuthenticated.value = false
         _healthMetrics.value = null
         _sources.value = emptyList()
@@ -196,5 +233,7 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
         private const val SAVE_TIMEOUT_MILLIS = 5_000L
         private const val SETTINGS_PREFS = "health_settings"
         private const val KEY_USE_MOCK = "use_mock_health"
+        private const val KEY_WATCH = "selected_watch"
+        private const val KEY_DISCONNECTED = "watch_disconnected"
     }
 }
