@@ -18,7 +18,6 @@ import sheridan.dheripu.fitnutrition.BuildConfig
 import sheridan.dheripu.fitnutrition.model.HealthMetrics
 import sheridan.dheripu.fitnutrition.model.health.HealthAlert
 import sheridan.dheripu.fitnutrition.model.health.HealthAlertEvaluator
-import sheridan.dheripu.fitnutrition.model.health.WatchBrand
 import sheridan.dheripu.fitnutrition.model.health.WatchSource
 import sheridan.dheripu.fitnutrition.repository.HealthRepository
 import sheridan.dheripu.fitnutrition.repository.MockHealthOverrideStore
@@ -62,19 +61,6 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
     private val _weeklyMetrics = MutableStateFlow<List<HealthMetrics>>(emptyList())
     val weeklyMetrics: StateFlow<List<HealthMetrics>> = _weeklyMetrics.asStateFlow()
 
-    private val _selectedWatch = MutableStateFlow(
-        WatchBrand.fromName(settings.getString(KEY_WATCH, null))
-    )
-
-    /** The watch picked in the connect walkthrough, kept across restarts. */
-    val selectedWatch: StateFlow<WatchBrand?> = _selectedWatch.asStateFlow()
-
-    fun setSelectedWatch(brand: WatchBrand) {
-        settings.edit().putString(KEY_WATCH, brand.name).apply()
-        _selectedWatch.value = brand
-        setUseMockData(brand.isSample)
-    }
-
     private val _sources = MutableStateFlow<List<WatchSource>>(emptyList())
 
     /** Apps and devices that wrote today's records, watches first. */
@@ -104,6 +90,8 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
         if (_useMockData.value == enabled) return
         settings.edit().putBoolean(KEY_USE_MOCK, enabled).apply()
         _useMockData.value = enabled
+        // switching modes starts from "not connected", so the connect flow can be shown
+        disconnected = true
         _healthMetrics.value = null
         _sources.value = emptyList()
         _errorMessage.value = null
@@ -153,22 +141,19 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
             _isLoading.value = true
             _errorMessage.value = null
             val result = source.fetchDay(today())
+            // sources before the spinner stops, so the connect flow can judge the result
+            if (result.isSuccess) _sources.value = source.sourcesFor(today())
             // stop the spinner as soon as we have numbers, don't wait for the save
             _isLoading.value = false
             result
                 .onSuccess { metrics ->
                     _healthMetrics.value = metrics
-                    loadSources()
                     persistInBackground(metrics)
                 }
                 .onFailure { error ->
                     _errorMessage.value = error.message ?: "Could not sync your health data."
                 }
         }
-    }
-
-    private fun loadSources() {
-        viewModelScope.launch { _sources.value = source.sourcesFor(today()) }
     }
 
     private fun persistInBackground(today: HealthMetrics) {
@@ -233,7 +218,6 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
         private const val SAVE_TIMEOUT_MILLIS = 5_000L
         private const val SETTINGS_PREFS = "health_settings"
         private const val KEY_USE_MOCK = "use_mock_health"
-        private const val KEY_WATCH = "selected_watch"
         private const val KEY_DISCONNECTED = "watch_disconnected"
     }
 }

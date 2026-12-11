@@ -2,18 +2,11 @@ package sheridan.dheripu.fitnutrition.ui.screens.watch
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,116 +14,110 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Apps
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Science
-import androidx.compose.material.icons.filled.Watch
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import sheridan.dheripu.fitnutrition.model.HealthMetrics
-import sheridan.dheripu.fitnutrition.model.health.SourceDeviceKind
-import sheridan.dheripu.fitnutrition.model.health.WatchBrand
+import sheridan.dheripu.fitnutrition.model.health.ConnectOutcome
+import sheridan.dheripu.fitnutrition.model.health.ConnectOutcomes
+import sheridan.dheripu.fitnutrition.model.health.DemoScenario
 import sheridan.dheripu.fitnutrition.model.health.WatchSource
-import sheridan.dheripu.fitnutrition.ui.screens.HealthText
 
-/** The walkthrough's pages, in order. */
-enum class ConnectStep { CHOOSE, SHARE, ALLOW, PAIRING, DONE }
+/** The flow's pages. Regular mode starts at [PAIRING], right after Health Connect closes. */
+enum class ConnectStep { DEMO_SETUP, PAIRING, RESULT }
 
 private const val PAIRING_MIN_MILLIS = 3_000L
 
-/** Everything the walkthrough shows that comes from the Health view model. */
+/** What the flow reads from the Health view model. */
 data class ConnectFlowData(
-    val selected: WatchBrand?,
-    val hasAccess: Boolean,
-    val accessDenied: Boolean,
+    val demoMode: Boolean,
     val isLoading: Boolean,
+    val readFailed: Boolean,
     val sources: List<WatchSource>,
     val metrics: HealthMetrics?
 )
 
+/** Everything the flow can ask the screen to do. */
+class ConnectFlowActions(
+    val onStep: (ConnectStep) -> Unit,
+    val onScenario: (DemoScenario) -> Unit,
+    val onStartSync: () -> Unit,
+    val onOutcome: (ConnectOutcome) -> Unit,
+    val onRetry: (ConnectOutcome.Failed) -> Unit,
+    val onClose: () -> Unit,
+    val onViewProvider: () -> Unit,
+    val onOpenHealthConnect: () -> Unit
+)
+
 /**
- * Full-screen "Connect your watch" walkthrough: pick the watch, have its app share with
- * Health Connect, allow FitNutrition in Health Connect (with an animated hint of what to
- * tap), then watch it connect.
+ * Full-screen part of connecting a watch: the demo scenario picker, the "connecting to your
+ * watch data provider" animation, and the connected or failed result.
  */
 @Composable
 fun ConnectWatchFlow(
     step: ConnectStep,
+    scenario: DemoScenario,
+    outcome: ConnectOutcome?,
     data: ConnectFlowData,
-    onStep: (ConnectStep) -> Unit,
-    onSelect: (WatchBrand) -> Unit,
-    onRequestAccess: () -> Unit,
-    onStartSync: () -> Unit,
-    onClose: () -> Unit,
-    onViewProvider: () -> Unit,
+    actions: ConnectFlowActions,
     modifier: Modifier = Modifier
 ) {
-    BackHandler {
-        when (step) {
-            ConnectStep.CHOOSE, ConnectStep.DONE -> onClose()
-            ConnectStep.SHARE -> onStep(ConnectStep.CHOOSE)
-            ConnectStep.ALLOW -> onStep(ConnectStep.SHARE)
-            ConnectStep.PAIRING -> Unit
-        }
-    }
-    PairingEffect(step, data.isLoading, onStartSync) { onStep(ConnectStep.DONE) }
+    BackHandler(enabled = step != ConnectStep.PAIRING) { actions.onClose() }
+    PairingEffect(step, scenario, data, actions)
 
     Column(modifier = modifier.fillMaxSize().padding(horizontal = 20.dp)) {
-        FlowHeader(step, onClose)
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
+            Text(
+                text = if (data.demoMode) "Connect your watch · demo mode" else "Connect your watch",
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.weight(1f)
+            )
+            if (step != ConnectStep.PAIRING) {
+                IconButton(onClick = actions.onClose) { Icon(Icons.Default.Close, "Close") }
+            }
+        }
         AnimatedContent(
-            targetState = step,
-            transitionSpec = {
-                (slideInHorizontally { it / 3 } + fadeIn()) togetherWith
-                    (slideOutHorizontally { -it / 3 } + fadeOut())
-            },
+            targetState = step to outcome,
+            transitionSpec = { fadeIn() togetherWith fadeOut() },
             label = "connectStep",
             modifier = Modifier.weight(1f)
-        ) { shown ->
+        ) { (shown, result) ->
             Column(
                 modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
+                Spacer(Modifier.height(8.dp))
                 when (shown) {
-                    ConnectStep.CHOOSE -> ChooseStep(data.selected, onSelect) {
-                        val brand = data.selected ?: return@ChooseStep
-                        onStep(if (brand.isSample) ConnectStep.PAIRING else ConnectStep.SHARE)
-                    }
-                    ConnectStep.SHARE -> ShareStep(data.selected ?: WatchBrand.OTHER) {
-                        onStep(ConnectStep.ALLOW)
-                    }
-                    ConnectStep.ALLOW -> AllowStep(data, onRequestAccess) {
-                        onStep(ConnectStep.PAIRING)
-                    }
+                    ConnectStep.DEMO_SETUP -> DemoSetup(scenario, actions)
                     ConnectStep.PAIRING -> PairingStep()
-                    ConnectStep.DONE -> DoneStep(data, onClose, onViewProvider)
+                    ConnectStep.RESULT -> when (result) {
+                        is ConnectOutcome.Failed -> FailedResult(result, data.demoMode, actions)
+                        else -> ConnectedResult(data, actions)
+                    }
                 }
                 Spacer(Modifier.height(24.dp))
             }
@@ -138,129 +125,101 @@ fun ConnectWatchFlow(
     }
 }
 
-/** Starts the sync, keeps the animation up for a beat, then moves on once data is in. */
+/**
+ * Plays the connecting animation for a beat, then settles the outcome: from the scenario in
+ * demo mode, from what the sync actually found otherwise.
+ */
 @Composable
 private fun PairingEffect(
     step: ConnectStep,
-    isLoading: Boolean,
-    onStartSync: () -> Unit,
-    onFinished: () -> Unit
+    scenario: DemoScenario,
+    data: ConnectFlowData,
+    actions: ConnectFlowActions
 ) {
-    val loading by rememberUpdatedState(isLoading)
-    val finished by rememberUpdatedState(onFinished)
+    val latest by rememberUpdatedState(data)
     LaunchedEffect(step) {
         if (step != ConnectStep.PAIRING) return@LaunchedEffect
-        onStartSync()
+        val demo = latest.demoMode
+        // a failing demo never touches data, so the watch stays disconnected afterwards
+        if (!demo || scenario.outcome == ConnectOutcome.Connected) actions.onStartSync()
         delay(PAIRING_MIN_MILLIS)
-        snapshotFlow { loading }.first { !it }
-        finished()
-    }
-}
-
-@Composable
-private fun FlowHeader(step: ConnectStep, onClose: () -> Unit) {
-    val progress by animateFloatAsState(
-        targetValue = (step.ordinal + 1f) / ConnectStep.entries.size,
-        label = "stepProgress"
-    )
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
-        Text(
-            text = "Connect your watch",
-            style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.weight(1f)
-        )
-        if (step != ConnectStep.PAIRING) {
-            IconButton(onClick = onClose) { Icon(Icons.Default.Close, "Close") }
+        snapshotFlow { latest.isLoading }.first { !it }
+        val result = if (demo) {
+            scenario.outcome
+        } else {
+            ConnectOutcomes.afterSync(latest.readFailed, latest.sources.size)
         }
+        actions.onOutcome(result)
     }
-    LinearProgressIndicator(
-        progress = { progress },
-        modifier = Modifier.fillMaxWidth().padding(bottom = 20.dp)
-    )
 }
 
 @Composable
-private fun StepTitle(title: String, body: String) {
-    Text(title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
+internal fun FlowTitle(title: String, body: String, centered: Boolean = false) {
+    val align = if (centered) TextAlign.Center else TextAlign.Start
+    Text(
+        title,
+        style = MaterialTheme.typography.headlineMedium,
+        fontWeight = FontWeight.SemiBold,
+        textAlign = align,
+        modifier = Modifier.fillMaxWidth()
+    )
     Text(
         body,
         style = MaterialTheme.typography.bodyLarge,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = align,
+        modifier = Modifier.fillMaxWidth()
     )
 }
 
 @Composable
-private fun PrimaryAction(text: String, enabled: Boolean = true, onClick: () -> Unit) {
-    Button(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = Modifier.fillMaxWidth().height(56.dp)
-    ) { Text(text, style = MaterialTheme.typography.titleMedium) }
+internal fun PrimaryAction(text: String, onClick: () -> Unit) {
+    Button(onClick = onClick, modifier = Modifier.fillMaxWidth().height(56.dp)) {
+        Text(text, style = MaterialTheme.typography.titleMedium)
+    }
 }
 
 @Composable
-private fun SecondaryAction(text: String, onClick: () -> Unit) {
+internal fun SecondaryAction(text: String, onClick: () -> Unit) {
     OutlinedButton(onClick = onClick, modifier = Modifier.fillMaxWidth().height(56.dp)) {
         Text(text, style = MaterialTheme.typography.titleMedium)
     }
 }
 
 @Composable
-private fun ChooseStep(selected: WatchBrand?, onSelect: (WatchBrand) -> Unit, onNext: () -> Unit) {
-    StepTitle(
-        "Which watch do you wear?",
-        "FitNutrition reads your watch through Health Connect, so most watches work."
+private fun DemoSetup(scenario: DemoScenario, actions: ConnectFlowActions) {
+    FlowTitle(
+        "Simulate a watch",
+        "Demo mode stands in for a real watch. Pick what should happen, and the app plays " +
+            "the same screens a user would see."
     )
-    WatchBrand.entries.chunked(2).forEach { pair ->
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            pair.forEach { brand ->
-                BrandTile(brand, brand == selected, Modifier.weight(1f)) { onSelect(brand) }
-            }
-            if (pair.size == 1) Spacer(Modifier.weight(1f))
-        }
+    DemoScenario.entries.forEach { option ->
+        ScenarioTile(option, option == scenario) { actions.onScenario(option) }
     }
-    PrimaryAction("Continue", enabled = selected != null, onClick = onNext)
+    PrimaryAction("Start simulated connection") { actions.onStep(ConnectStep.PAIRING) }
 }
 
 @Composable
-private fun BrandTile(
-    brand: WatchBrand,
-    selected: Boolean,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
+private fun ScenarioTile(option: DemoScenario, selected: Boolean, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(20.dp),
         color = if (selected) {
             MaterialTheme.colorScheme.primaryContainer
         } else {
             MaterialTheme.colorScheme.surfaceContainerHigh
         },
         border = if (selected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
-        modifier = modifier.height(112.dp)
+        modifier = Modifier.fillMaxWidth()
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
-            Icon(
-                imageVector = when (brand) {
-                    WatchBrand.SAMPLE -> Icons.Default.Science
-                    WatchBrand.OTHER -> Icons.Default.Apps
-                    else -> Icons.Default.Watch
-                },
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(32.dp)
-            )
-            Column {
-                Text(brand.displayName, style = MaterialTheme.typography.titleMedium)
+        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            RadioButton(selected = selected, onClick = null)
+            Column(Modifier.padding(start = 12.dp)) {
+                Text(option.title, style = MaterialTheme.typography.titleMedium)
                 Text(
-                    text = if (brand.isSample) "Demo data" else brand.companionApp,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1
+                    option.detail,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
@@ -268,90 +227,14 @@ private fun BrandTile(
 }
 
 @Composable
-private fun ShareStep(brand: WatchBrand, onNext: () -> Unit) {
-    StepTitle(
-        "Let ${brand.companionApp} share with Health Connect",
-        "Your ${brand.displayName} syncs to its own app first. That app passes the data " +
-            "to Health Connect, Android's health store."
-    )
-    PairingAnimation(active = false, modifier = Modifier.padding(vertical = 8.dp))
-    brand.shareSteps.forEachIndexed { index, text -> NumberedTile(index + 1, text) }
-    PrimaryAction("Done, next step", onClick = onNext)
-}
-
-@Composable
-private fun NumberedTile(number: Int, text: String) {
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary) {
-                Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
-                    Text(
-                        number.toString(),
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        style = MaterialTheme.typography.titleSmall
-                    )
-                }
-            }
-            Text(
-                text,
-                style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier.padding(start = 14.dp)
-            )
-        }
-    }
-}
-
-@Composable
-private fun AllowStep(data: ConnectFlowData, onRequestAccess: () -> Unit, onNext: () -> Unit) {
-    if (data.hasAccess) {
-        StepTitle(
-            "FitNutrition already has access",
-            "Health Connect has already allowed FitNutrition to read your data."
-        )
-        PrimaryAction("Connect", onClick = onNext)
-        return
-    }
-    StepTitle(
-        "Now allow FitNutrition in Health Connect",
-        "Health Connect opens next. Turn on Allow all, then tap Allow, like this:"
-    )
-    HealthConnectCoach(appName = "FitNutrition")
-    if (data.accessDenied) {
-        Text(
-            "Access wasn't allowed. Try again and tap Allow at the bottom.",
-            color = MaterialTheme.colorScheme.error,
-            style = MaterialTheme.typography.bodyMedium
-        )
-    }
-    PrimaryAction("Open Health Connect", onClick = onRequestAccess)
-}
-
-@Composable
 private fun PairingStep() {
     val message by produceState(PAIRING_MESSAGES.first()) {
         PAIRING_MESSAGES.forEach { value = it; delay(PAIRING_MIN_MILLIS / PAIRING_MESSAGES.size) }
     }
-    Spacer(Modifier.height(24.dp))
+    Spacer(Modifier.height(32.dp))
     PairingAnimation(active = true)
     Spacer(Modifier.height(16.dp))
-    Text(
-        "Connecting to your watch data provider",
-        style = MaterialTheme.typography.headlineMedium,
-        fontWeight = FontWeight.SemiBold,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.fillMaxWidth()
-    )
-    Text(
-        message,
-        style = MaterialTheme.typography.bodyLarge,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.fillMaxWidth()
-    )
+    FlowTitle("Connecting to your watch data provider", message, centered = true)
     LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
 }
 
@@ -360,83 +243,3 @@ private val PAIRING_MESSAGES = listOf(
     "Checking FitNutrition's access…",
     "Reading today's steps, heart rate and sleep…"
 )
-
-@Composable
-private fun DoneStep(data: ConnectFlowData, onClose: () -> Unit, onViewProvider: () -> Unit) {
-    val pop = remember { Animatable(0f) }
-    LaunchedEffect(Unit) {
-        pop.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy))
-    }
-    val watch = data.sources.firstOrNull { it.deviceKind == SourceDeviceKind.WATCH }
-    val brand = data.selected ?: WatchBrand.OTHER
-    val name = watch?.deviceName ?: brand.displayName
-    Spacer(Modifier.height(24.dp))
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier
-                .size(112.dp)
-                .graphicsLayer { scaleX = pop.value; scaleY = pop.value }
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    Icons.Default.Check,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.size(64.dp)
-                )
-            }
-        }
-    }
-    Text(
-        "$name connected",
-        style = MaterialTheme.typography.headlineMedium,
-        fontWeight = FontWeight.SemiBold,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.fillMaxWidth()
-    )
-    Text(
-        text = when {
-            brand.isSample -> "Showing generated data. No real watch is involved."
-            data.sources.isNotEmpty() ->
-                "Data comes from ${data.sources.first().appName} through Health Connect."
-            else -> "Health Connect is connected. Today's numbers appear once " +
-                "${brand.companionApp} writes them."
-        },
-        style = MaterialTheme.typography.bodyLarge,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.fillMaxWidth()
-    )
-    TodayStrip(data.metrics)
-    PrimaryAction("Done", onClick = onClose)
-    SecondaryAction("View data provider", onClick = onViewProvider)
-}
-
-@Composable
-private fun TodayStrip(metrics: HealthMetrics?) {
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        StatTile("Steps", metrics?.steps?.let(HealthText::count) ?: "--", Modifier.weight(1f))
-        StatTile(
-            "Resting HR",
-            metrics?.heartRate?.takeIf { it > 0 }?.toString() ?: "--",
-            Modifier.weight(1f)
-        )
-        StatTile("Sleep", HealthText.sleep(metrics?.sleepMinutes ?: 0), Modifier.weight(1f))
-    }
-}
-
-@Composable
-private fun StatTile(label: String, value: String, modifier: Modifier = Modifier) {
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = modifier
-    ) {
-        Column(Modifier.padding(14.dp)) {
-            Text(label, style = MaterialTheme.typography.labelMedium)
-            Text(value, style = MaterialTheme.typography.titleLarge, maxLines = 1)
-        }
-    }
-}

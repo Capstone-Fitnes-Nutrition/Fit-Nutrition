@@ -191,7 +191,7 @@ private fun StatusPill(state: WatchSyncState) {
 @Composable
 private fun FlowDiagram(sources: List<WatchSource>, sampleData: Boolean) {
     val watchLabel = when {
-        sampleData -> "Simulated watch"
+        sampleData -> "Simulated Pixel Watch (demo mode)"
         sources.isNotEmpty() -> sources.first().label
         else -> "Fitbit, Pixel Watch, Galaxy Watch…"
     }

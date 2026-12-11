@@ -47,7 +47,8 @@ import sheridan.dheripu.fitnutrition.ui.screens.watch.PairingAnimation
 /** What the watch card shows. */
 sealed interface WatchSyncState {
     /** Nothing granted yet. [available] is false when Health Connect is missing. */
-    data class NotConnected(val available: Boolean) : WatchSyncState
+    data class NotConnected(val available: Boolean, val demoMode: Boolean = false) :
+        WatchSyncState
 
     data class Connected(
         val watchName: String,
@@ -69,14 +70,18 @@ fun WatchSyncCard(
     modifier: Modifier = Modifier
 ) {
     when (state) {
-        is WatchSyncState.NotConnected -> ConnectPrompt(state.available, onConnect, modifier)
+        is WatchSyncState.NotConnected -> ConnectPrompt(state, onConnect, modifier)
         is WatchSyncState.Connected ->
             ConnectedWatch(state, onSync, onShowProvider, onDisconnect, modifier)
     }
 }
 
 @Composable
-private fun ConnectPrompt(available: Boolean, onConnect: () -> Unit, modifier: Modifier) {
+private fun ConnectPrompt(
+    state: WatchSyncState.NotConnected,
+    onConnect: () -> Unit,
+    modifier: Modifier
+) {
     Surface(
         shape = RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.primaryContainer,
@@ -90,17 +95,21 @@ private fun ConnectPrompt(available: Boolean, onConnect: () -> Unit, modifier: M
                 fontWeight = FontWeight.SemiBold
             )
             Text(
-                "Fitbit, Pixel Watch, Galaxy Watch and more, through Health Connect. " +
-                    "Takes about a minute.",
+                text = if (state.demoMode) {
+                    "Demo mode is on: a simulated watch stands in for a real one."
+                } else {
+                    "Fitbit, Pixel Watch, Galaxy Watch and more, through Health Connect. " +
+                        "Health Connect opens next: tap Allow."
+                },
                 style = MaterialTheme.typography.bodyLarge
             )
             Button(
                 onClick = onConnect,
                 modifier = Modifier.fillMaxWidth().height(56.dp)
             ) { Text("Connect a watch", style = MaterialTheme.typography.titleMedium) }
-            if (!available) {
+            if (!state.available && !state.demoMode) {
                 Text(
-                    "Health Connect isn't on this phone yet, so only the sample watch works.",
+                    "Health Connect isn't on this phone yet. Turn on demo mode below to try it.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error
                 )
@@ -135,7 +144,7 @@ private fun ConnectedWatch(
                     )
                     Text(
                         text = if (state.sampleData) {
-                            "Sample data, not a real watch"
+                            "Demo mode · simulated, not a real watch"
                         } else {
                             "Connected via Health Connect · " +
                                 state.lastSync.substringBefore(",").ifEmpty { "now" }

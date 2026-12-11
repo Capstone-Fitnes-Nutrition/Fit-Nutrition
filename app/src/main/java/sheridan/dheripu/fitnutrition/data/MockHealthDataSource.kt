@@ -56,7 +56,7 @@ class MockHealthDataSource(
         WatchSource(
             packageName = WatchSources.SAMPLE_PACKAGE,
             appName = WatchSources.appName(WatchSources.SAMPLE_PACKAGE),
-            deviceName = "Simulated watch",
+            deviceName = "Simulated Pixel Watch",
             deviceKind = SourceDeviceKind.WATCH
         )
     )

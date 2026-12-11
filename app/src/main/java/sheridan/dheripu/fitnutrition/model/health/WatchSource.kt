@@ -37,7 +37,7 @@ object WatchSources {
         "com.withings.wiscale2" to "Withings",
         "com.google.android.apps.healthdata" to "Health Connect",
         "com.google.android.healthconnect.controller" to "Health Connect",
-        SAMPLE_PACKAGE to "Sample data"
+        SAMPLE_PACKAGE to "Demo mode"
     )
 
     /** A readable name for the app that wrote a record; falls back to the package. */

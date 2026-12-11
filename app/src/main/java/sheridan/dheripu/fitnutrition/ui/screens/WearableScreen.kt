@@ -19,7 +19,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
+import sheridan.dheripu.fitnutrition.model.health.ConnectFailure
+import sheridan.dheripu.fitnutrition.model.health.ConnectOutcome
+import sheridan.dheripu.fitnutrition.model.health.ConnectOutcomes
+import sheridan.dheripu.fitnutrition.model.health.DemoScenario
+import sheridan.dheripu.fitnutrition.ui.screens.watch.ConnectFlowActions
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -37,16 +44,22 @@ fun WearableScreen(padding: Modifier = Modifier) {
 
     val context = LocalContext.current
     var flowStep by rememberSaveable { mutableStateOf<ConnectStep?>(null) }
+    var failure by rememberSaveable { mutableStateOf<ConnectFailure?>(null) }
+    var scenario by rememberSaveable { mutableStateOf(DemoScenario.CONNECTS) }
     var showProvider by rememberSaveable { mutableStateOf(false) }
-    var accessDenied by rememberSaveable { mutableStateOf(false) }
+
+    fun showOutcome(outcome: ConnectOutcome) {
+        failure = (outcome as? ConnectOutcome.Failed)?.reason
+        flowStep = ConnectStep.RESULT
+    }
 
     // opens the Health Connect permission screen and gives back what was granted
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = PermissionController.createRequestPermissionResultContract()
     ) { granted ->
         viewModel.onPermissionResult(granted)
-        accessDenied = granted.isEmpty()
-        if (granted.isNotEmpty() && flowStep != null) flowStep = ConnectStep.PAIRING
+        val denied = ConnectOutcomes.afterPermission(granted.size)
+        if (denied != null) showOutcome(denied) else flowStep = ConnectStep.PAIRING
     }
 
     val isAuthenticated by viewModel.isAuthenticated.collectAsStateWithLifecycle()
@@ -58,47 +71,75 @@ fun WearableScreen(padding: Modifier = Modifier) {
     val alerts by viewModel.alerts.collectAsStateWithLifecycle()
     val weeklyMetrics by viewModel.weeklyMetrics.collectAsStateWithLifecycle()
     val sources by viewModel.sources.collectAsStateWithLifecycle()
-    val selectedWatch by viewModel.selectedWatch.collectAsStateWithLifecycle()
 
     // this also syncs if we're already connected
     LaunchedEffect(Unit) { viewModel.checkAuthentication() }
 
+    // Regular mode goes straight to Health Connect: allowing access there is the one real
+    // step. Demo mode first asks which scenario to simulate.
+    fun startConnect() {
+        failure = null
+        when {
+            useMockData -> flowStep = ConnectStep.DEMO_SETUP
+            !viewModel.isHealthSourceConfigured ->
+                showOutcome(ConnectOutcome.Failed(ConnectFailure.NO_HEALTH_CONNECT))
+            hasAccess -> flowStep = ConnectStep.PAIRING
+            else -> permissionLauncher.launch(viewModel.requiredPermissions)
+        }
+    }
+
+    fun retry(failed: ConnectOutcome.Failed) {
+        when {
+            // demo: back to the picker, so a failure can be followed by a success
+            useMockData -> flowStep = ConnectStep.DEMO_SETUP
+            failed.reason == ConnectFailure.ACCESS_DENIED ->
+                permissionLauncher.launch(viewModel.requiredPermissions)
+            failed.reason == ConnectFailure.NO_HEALTH_CONNECT -> openHealthConnectListing(context)
+            else -> flowStep = ConnectStep.PAIRING
+        }
+    }
+
     val syncState = if (isAuthenticated) {
         WatchSyncState.Connected(
             watchName = sources.firstOrNull { it.deviceKind == SourceDeviceKind.WATCH }
-                ?.deviceName ?: selectedWatch?.displayName ?: "Your watch",
+                ?.deviceName ?: "Your watch",
             sources = sources,
             lastSync = healthMetrics?.lastSyncTime.orEmpty(),
             sampleData = useMockData,
             syncing = isLoading
         )
     } else {
-        WatchSyncState.NotConnected(available = viewModel.isHealthSourceConfigured)
+        WatchSyncState.NotConnected(
+            available = viewModel.isHealthSourceConfigured,
+            demoMode = useMockData
+        )
     }
 
     flowStep?.let { step ->
         ConnectWatchFlow(
             step = step,
+            scenario = scenario,
+            outcome = failure?.let { ConnectOutcome.Failed(it) } ?: ConnectOutcome.Connected,
             data = ConnectFlowData(
-                selected = selectedWatch,
-                hasAccess = hasAccess,
-                accessDenied = accessDenied,
+                demoMode = useMockData,
                 isLoading = isLoading,
+                readFailed = errorMessage != null,
                 sources = sources,
                 metrics = healthMetrics
             ),
-            onStep = { flowStep = it },
-            onSelect = { viewModel.setSelectedWatch(it) },
-            onRequestAccess = {
-                accessDenied = false
-                permissionLauncher.launch(viewModel.requiredPermissions)
-            },
-            onStartSync = { viewModel.reconnect() },
-            onClose = { flowStep = null },
-            onViewProvider = {
-                flowStep = null
-                showProvider = true
-            },
+            actions = ConnectFlowActions(
+                onStep = { flowStep = it },
+                onScenario = { scenario = it },
+                onStartSync = { viewModel.reconnect() },
+                onOutcome = { showOutcome(it) },
+                onRetry = { retry(it) },
+                onClose = { flowStep = null },
+                onViewProvider = {
+                    flowStep = null
+                    showProvider = true
+                },
+                onOpenHealthConnect = { openHealthConnect(context) }
+            ),
             modifier = padding
         )
         return
@@ -109,9 +150,7 @@ fun WearableScreen(padding: Modifier = Modifier) {
             state = syncState,
             metrics = healthMetrics,
             onBack = { showProvider = false },
-            onSync = {
-                if (isAuthenticated) viewModel.fetchHealthMetrics() else flowStep = ConnectStep.CHOOSE
-            },
+            onSync = { if (isAuthenticated) viewModel.fetchHealthMetrics() else startConnect() },
             onOpenHealthConnect = { openHealthConnect(context) },
             modifier = padding
         )
@@ -134,7 +173,7 @@ fun WearableScreen(padding: Modifier = Modifier) {
 
         WatchSyncCard(
             state = syncState,
-            onConnect = { flowStep = ConnectStep.CHOOSE },
+            onConnect = { startConnect() },
             onSync = { viewModel.fetchHealthMetrics() },
             onShowProvider = { showProvider = true },
             onDisconnect = { viewModel.logout() }
@@ -176,13 +215,6 @@ fun WearableScreen(padding: Modifier = Modifier) {
             HealthAlertsSection(alerts)
         }
 
-        // the sample watch is picked in the walkthrough; this stays for the demo panel hint
-        if (useMockData) {
-            MockDataToggle(
-                enabled = true,
-                onToggle = { if (!it) viewModel.logout() }
-            )
-        }
 
         if (isAuthenticated) {
             // Health Metrics Section
@@ -199,8 +231,26 @@ fun WearableScreen(padding: Modifier = Modifier) {
             }
             WeeklyTrendsSection(weeklyMetrics)
         }
+
+        DemoModeToggle(
+            enabled = useMockData,
+            onToggle = { viewModel.setUseMockData(it) }
+        )
     }
 }
+
+/** Health Connect's Play listing, for phones that don't have it yet. */
+private fun openHealthConnectListing(context: Context) {
+    val listing = Intent(
+        Intent.ACTION_VIEW,
+        Uri.parse("market://details?id=$HEALTH_CONNECT_PACKAGE")
+    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    if (runCatching { context.startActivity(listing) }.isFailure) {
+        Toast.makeText(context, "Google Play isn't available.", Toast.LENGTH_SHORT).show()
+    }
+}
+
+private const val HEALTH_CONNECT_PACKAGE = "com.google.android.apps.healthdata"
 
 /** Opens Health Connect's data screen, where the watch's app shows up as a source. */
 private fun openHealthConnect(context: Context) {
@@ -214,7 +264,7 @@ private fun openHealthConnect(context: Context) {
 
 /** Switch between Health Connect and mock data, for demos without a watch. */
 @Composable
-private fun MockDataToggle(
+private fun DemoModeToggle(
     enabled: Boolean,
     onToggle: (Boolean) -> Unit,
     modifier: Modifier = Modifier
@@ -228,12 +278,14 @@ private fun MockDataToggle(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text("Use sample health data", style = MaterialTheme.typography.titleMedium)
+                Text("Demo mode", style = MaterialTheme.typography.titleMedium)
                 Text(
                     text = if (enabled) {
-                        "Showing seven days of generated metrics."
+                        "A simulated watch stands in for a real one. Connect it to pick a " +
+                            "scenario, including failed connections."
                     } else {
-                        "Turn on to try the Health tab with no watch and no Health Connect."
+                        "Simulate a watch, including failed connections, for demos with no " +
+                            "real watch."
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
