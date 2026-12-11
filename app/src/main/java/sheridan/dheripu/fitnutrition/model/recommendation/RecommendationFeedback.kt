@@ -40,7 +40,12 @@ data class RecommendationFeedback(
 data class UserPreferenceProfile(
     val affinities: Map<String, Double> = emptyMap(),
     val dismissedItemIds: Set<String> = emptySet(),
-    val tasteExamples: List<TasteExample> = emptyList()
+    val tasteExamples: List<TasteExample> = emptyList(),
+    /**
+     * The explicit reactions (accepted, completed, dismissed, restored), newest first. The
+     * research engines replay these into their learners and taste profiles.
+     */
+    val events: List<RecommendationFeedback> = emptyList()
 ) {
     /** Mean affinity of the tags this profile has seen; unknown tags are ignored. */
     fun affinityFor(tags: Collection<String>): Double {
@@ -80,7 +85,9 @@ object PreferenceLearner {
                 value.first / (value.second + PRIOR_EVENTS)
             },
             dismissedItemIds = suppressedItemIds(events, nowMillis),
-            tasteExamples = tasteExamples(events)
+            tasteExamples = tasteExamples(events),
+            events = events.filter { it.action != FeedbackAction.SHOWN }
+                .sortedByDescending { it.createdAt }
         )
     }
 

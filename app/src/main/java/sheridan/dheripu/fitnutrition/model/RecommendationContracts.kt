@@ -8,7 +8,12 @@ data class MealRecommendationContext(
     val dietaryPreference: String?,
     val dietaryRestrictions: List<String>,
     val recentMeals: List<MealHistoryItem>,
-    val historyNote: String? = null
+    val historyNote: String? = null,
+    /** Quiz answers: flavour attribute keys liked and disliked. */
+    val likedFlavours: List<String> = emptyList(),
+    val dislikedFlavours: List<String> = emptyList(),
+    /** Feedback and meals before this time no longer shape the taste profile. */
+    val tasteResetAt: Long = 0L
 )
 
 data class MealHistoryItem(
@@ -25,7 +30,13 @@ data class WorkoutRecommendationContext(
     val activityLevel: String?,
     val availableEquipment: List<String>,
     val recentWorkouts: List<WorkoutHistoryItem>,
-    val historyNote: String? = null
+    val historyNote: String? = null,
+    val daysPerWeek: Int? = null,
+    val sessionMinutes: Int? = null,
+    val injuries: List<String> = emptyList(),
+    val favouriteEquipment: List<String> = emptyList(),
+    /** Feedback before this time no longer shapes the training-style profile. */
+    val tasteResetAt: Long = 0L
 )
 
 data class WorkoutHistoryItem(
@@ -34,7 +45,11 @@ data class WorkoutHistoryItem(
     val repetitions: Int,
     val durationMinutes: Int,
     val completedAtEpochMillis: Long,
-    val bodyPart: String = ""
+    val bodyPart: String = "",
+    val exerciseId: String = "",
+    val loadKg: Double = 0.0,
+    /** Reps in reserve; -1 when not recorded. */
+    val rir: Int = -1
 )
 
 data class RecommendationRequest<T>(
@@ -128,7 +143,10 @@ object RecommendationContextFactory {
                 )
             },
             historyNote = historyWarning ?: history.takeIf { it.isEmpty() }
-                ?.let { "No meal history yet; use profile preferences and targets only." }
+                ?.let { "No meal history yet; use profile preferences and targets only." },
+            likedFlavours = profile.likedFlavours,
+            dislikedFlavours = profile.dislikedFlavours,
+            tasteResetAt = profile.tasteResetAt
         )
         return ContextPreparation.Ready(
             RecommendationRequest(
@@ -165,11 +183,19 @@ object RecommendationContextFactory {
                     repetitions = it.reps,
                     durationMinutes = it.time,
                     completedAtEpochMillis = it.completedAt,
-                    bodyPart = it.exercise.bodyPart
+                    bodyPart = it.exercise.bodyPart,
+                    exerciseId = it.exercise.id,
+                    loadKg = it.loadKg,
+                    rir = it.rir
                 )
             },
             historyNote = historyWarning ?: history.takeIf { it.isEmpty() }
-                ?.let { "No workout history yet; use goals, activity level, and equipment only." }
+                ?.let { "No workout history yet; use goals, activity level, and equipment only." },
+            daysPerWeek = profile.daysPerWeek.toIntOrNull(),
+            sessionMinutes = profile.sessionMinutes.toIntOrNull(),
+            injuries = profile.injuries,
+            favouriteEquipment = profile.favouriteEquipment,
+            tasteResetAt = profile.tasteResetAt
         )
         return ContextPreparation.Ready(
             RecommendationRequest(

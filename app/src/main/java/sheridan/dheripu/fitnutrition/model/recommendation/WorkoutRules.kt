@@ -10,7 +10,11 @@ data class PrescribedExercise(
     val sets: Int,
     val reps: Int,
     val durationMinutes: Int,
-    val previous: WorkoutHistoryItem? = null
+    val previous: WorkoutHistoryItem? = null,
+    /** Suggested load per set in kg, when the user's history allows estimating it. */
+    val loadKg: Double? = null,
+    /** Target reps in reserve (ACSM 2026: stop about 2 to 3 reps short of failure). */
+    val targetRir: Int? = null
 )
 
 /** Workout rules: equipment, level gating (BR8, BR9), goal fit and progression. */
