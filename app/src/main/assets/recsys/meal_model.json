@@ -1,0 +1,74 @@
+{
+ "features": [
+  "knn",
+  "profile",
+  "log_pop",
+  "health"
+ ],
+ "weights": {
+  "knn": 0.25,
+  "profile": 0.0,
+  "log_pop": 1.0,
+  "health": 0.5
+ },
+ "healthBoost": 0.5,
+ "tunedWeights": {
+  "knn": 0.25,
+  "profile": 0.0,
+  "log_pop": 1.0,
+  "health": 0.0
+ },
+ "scaling": {
+  "logPopMean": 2.366895159530023,
+  "logPopStd": 0.6899353033571639,
+  "fsaMean": 7.74683859818209,
+  "fsaStd": 2.2796850276539438
+ },
+ "quizWeight": 0.0,
+ "healthTradeoffValidation": {
+  "0.0": {
+   "n": 8000,
+   "HR10": 0.0254,
+   "NDCG10": 0.014,
+   "coverage": 8688,
+   "mean_FSA_top10": 8.59
+  },
+  "0.15": {
+   "n": 8000,
+   "HR10": 0.0251,
+   "NDCG10": 0.0139,
+   "coverage": 8766,
+   "mean_FSA_top10": 8.46
+  },
+  "0.3": {
+   "n": 8000,
+   "HR10": 0.0249,
+   "NDCG10": 0.0137,
+   "coverage": 8828,
+   "mean_FSA_top10": 8.33
+  },
+  "0.5": {
+   "n": 8000,
+   "HR10": 0.0249,
+   "NDCG10": 0.0135,
+   "coverage": 8879,
+   "mean_FSA_top10": 8.12
+  },
+  "1.0": {
+   "n": 8000,
+   "HR10": 0.024,
+   "NDCG10": 0.0131,
+   "coverage": 8707,
+   "mean_FSA_top10": 7.66
+  }
+ },
+ "featureTransform": {
+  "knn": "sum of neighbour similarity over liked recipes minus 0.5 x over disliked; clip at 0; log1p; then z-score across the catalogue for this user",
+  "profile": "sum over recipe attributes of the user lift, divided by sqrt(attribute count + 1); then z-score across the catalogue for this user",
+  "log_pop": "log1p(training likes), z-scored with logPopMean/logPopStd",
+  "health": "-(FSA points), z-scored with fsaMean/fsaStd"
+ },
+ "profileSmoothing": 5.0,
+ "dislikePenalty": 0.5,
+ "provenance": "Trained on HUMMUS (Bolz et al., RecSys 2023; Food.com re-crawl), genuine 1-5 ratings only. Item-kNN after Sarwar et al. 2001; flavour profile after Pazzani & Billsus 2007. FSA points per DH/FSA 2016."
+}
