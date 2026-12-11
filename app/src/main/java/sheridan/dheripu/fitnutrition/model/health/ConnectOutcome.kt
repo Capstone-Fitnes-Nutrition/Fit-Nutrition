@@ -29,7 +29,13 @@ object ConnectOutcomes {
         if (grantedCount == 0) ConnectOutcome.Failed(ConnectFailure.ACCESS_DENIED) else null
 
     /** After the first read. A read error beats an empty day, since it explains it. */
-    fun afterSync(readFailed: Boolean, sourceCount: Int): ConnectOutcome = when {
+    fun afterSync(
+        readFailed: Boolean,
+        sourceCount: Int,
+        hasAccess: Boolean = true
+    ): ConnectOutcome = when {
+        // access switched off in Health Connect settings reads as empty, so check it first
+        !hasAccess -> ConnectOutcome.Failed(ConnectFailure.ACCESS_DENIED)
         readFailed -> ConnectOutcome.Failed(ConnectFailure.READ_FAILED)
         sourceCount == 0 -> ConnectOutcome.Failed(ConnectFailure.NO_WATCH_DATA)
         else -> ConnectOutcome.Connected

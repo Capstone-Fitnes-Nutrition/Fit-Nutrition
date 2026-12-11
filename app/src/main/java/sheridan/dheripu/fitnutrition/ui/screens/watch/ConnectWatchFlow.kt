@@ -42,13 +42,14 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import sheridan.dheripu.fitnutrition.model.HealthMetrics
+import sheridan.dheripu.fitnutrition.model.health.ConnectFailure
 import sheridan.dheripu.fitnutrition.model.health.ConnectOutcome
 import sheridan.dheripu.fitnutrition.model.health.ConnectOutcomes
 import sheridan.dheripu.fitnutrition.model.health.DemoScenario
 import sheridan.dheripu.fitnutrition.model.health.WatchSource
 
 /** The flow's pages. Regular mode starts at [PAIRING], right after Health Connect closes. */
-enum class ConnectStep { DEMO_SETUP, PAIRING, RESULT }
+enum class ConnectStep { DEMO_SETUP, PAIRING, RESULT, GUIDE }
 
 private const val PAIRING_MIN_MILLIS = 3_000L
 
@@ -57,6 +58,9 @@ data class ConnectFlowData(
     val demoMode: Boolean,
     val isLoading: Boolean,
     val readFailed: Boolean,
+    val hasAccess: Boolean,
+    /** Button that opens the watch's app in the walkthrough, such as "Open Demo Watch Sync". */
+    val watchAppLabel: String,
     val sources: List<WatchSource>,
     val metrics: HealthMetrics?
 )
@@ -70,7 +74,9 @@ class ConnectFlowActions(
     val onRetry: (ConnectOutcome.Failed) -> Unit,
     val onClose: () -> Unit,
     val onViewProvider: () -> Unit,
-    val onOpenHealthConnect: () -> Unit
+    val onOpenHealthConnect: () -> Unit,
+    /** Opens the other app for a walkthrough; the screen checks again when the user returns. */
+    val onGuideAction: (WatchGuide) -> Unit
 )
 
 /**
@@ -114,6 +120,24 @@ fun ConnectWatchFlow(
                 when (shown) {
                     ConnectStep.DEMO_SETUP -> DemoSetup(scenario, actions)
                     ConnectStep.PAIRING -> PairingStep()
+                    ConnectStep.GUIDE -> {
+                        val guide = guideFor(result)
+                        WatchGuideStep(
+                            guide = guide,
+                            actionLabel = if (guide == WatchGuide.ALLOW_ACCESS) {
+                                "Open Health Connect"
+                            } else {
+                                data.watchAppLabel
+                            },
+                            onAction = { actions.onGuideAction(guide) },
+                            onCheckAgain = {
+                                actions.onRetry(
+                                    result as? ConnectOutcome.Failed
+                                        ?: ConnectOutcome.Failed(ConnectFailure.NO_WATCH_DATA)
+                                )
+                            }
+                        )
+                    }
                     ConnectStep.RESULT -> when (result) {
                         is ConnectOutcome.Failed -> FailedResult(result, data.demoMode, actions)
                         else -> ConnectedResult(data, actions)
@@ -147,11 +171,19 @@ private fun PairingEffect(
         val result = if (demo) {
             scenario.outcome
         } else {
-            ConnectOutcomes.afterSync(latest.readFailed, latest.sources.size)
+            ConnectOutcomes.afterSync(latest.readFailed, latest.sources.size, latest.hasAccess)
         }
         actions.onOutcome(result)
     }
 }
+
+/** Access problems get the Health Connect walkthrough; everything else, the watch app one. */
+internal fun guideFor(outcome: ConnectOutcome?): WatchGuide =
+    if ((outcome as? ConnectOutcome.Failed)?.reason == ConnectFailure.ACCESS_DENIED) {
+        WatchGuide.ALLOW_ACCESS
+    } else {
+        WatchGuide.SHARE_WATCH
+    }
 
 @Composable
 internal fun FlowTitle(title: String, body: String, centered: Boolean = false) {

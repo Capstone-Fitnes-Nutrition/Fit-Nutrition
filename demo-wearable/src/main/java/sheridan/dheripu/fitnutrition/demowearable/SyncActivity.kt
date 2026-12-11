@@ -29,6 +29,7 @@ class SyncActivity : ComponentActivity() {
     private lateinit var status: TextView
     private lateinit var pairButton: Button
     private lateinit var clearButton: Button
+    private lateinit var backButton: Button
     private lateinit var permissionLauncher: ActivityResultLauncher<Set<String>>
 
     private val client: HealthConnectClient? by lazy {
@@ -68,10 +69,11 @@ class SyncActivity : ComponentActivity() {
             try {
                 show("Looking for your watch…")
                 delay(STAGE_MILLIS)
-                show("Paired with Demo watch.\nSyncing 7 days to Health Connect…")
+                show("Paired with ${HealthConnectWriter.DEVICE_NAME}.\nSyncing 7 days to Health Connect…")
                 delay(STAGE_MILLIS)
                 val week = HealthConnectWriter(client).sync(LocalDate.now())
                 show(summary(week))
+                backButton.visibility = View.VISIBLE
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -105,7 +107,13 @@ class SyncActivity : ComponentActivity() {
             "Today: ${"%,d".format(today.steps)} steps, " +
             "resting heart rate ${today.restingHeartRate} bpm, " +
             "slept ${today.sleepMinutes / 60} h ${today.sleepMinutes % 60} min.\n\n" +
-            "Open FitNutrition to see it."
+            "Head back to FitNutrition to see it."
+    }
+
+    /** Hands the user back, where FitNutrition's connect walkthrough checks again. */
+    private fun returnToFitNutrition() {
+        packageManager.getLaunchIntentForPackage(FITNUTRITION)?.let(::startActivity)
+        finish()
     }
 
     private fun show(message: String) {
@@ -129,6 +137,10 @@ class SyncActivity : ComponentActivity() {
         }
         pairButton = filledButton("Pair watch and sync", dp(12)).apply {
             setOnClickListener { onPairClicked() }
+        }
+        backButton = filledButton("Back to FitNutrition", dp(12)).apply {
+            visibility = View.GONE
+            setOnClickListener { returnToFitNutrition() }
         }
         clearButton = Button(this).apply {
             text = "Remove demo data"
@@ -155,6 +167,9 @@ class SyncActivity : ComponentActivity() {
             })
             addView(status)
             addView(pairButton)
+            addView(backButton, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(12) })
             addView(clearButton)
             addView(TextView(context).apply {
                 text = "Demo only. Not part of FitNutrition and never shipped with it."
@@ -178,6 +193,7 @@ class SyncActivity : ComponentActivity() {
 
     private companion object {
         const val STAGE_MILLIS = 1_400L
+        const val FITNUTRITION = "sheridan.dheripu.fitnutrition"
 
         // FitNutrition's light palette (ui/theme/Color.kt), so the two apps read as one demo.
         val PRIMARY = Color.parseColor("#1B6E26")

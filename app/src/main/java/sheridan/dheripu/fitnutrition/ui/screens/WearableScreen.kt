@@ -34,6 +34,10 @@ import sheridan.dheripu.fitnutrition.model.health.SourceDeviceKind
 import sheridan.dheripu.fitnutrition.ui.screens.watch.ConnectFlowData
 import sheridan.dheripu.fitnutrition.ui.screens.watch.ConnectStep
 import sheridan.dheripu.fitnutrition.ui.screens.watch.ConnectWatchFlow
+import sheridan.dheripu.fitnutrition.ui.screens.watch.WatchGuide
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import sheridan.dheripu.fitnutrition.model.HealthMetrics
 import androidx.lifecycle.viewmodel.compose.viewModel
 import sheridan.dheripu.fitnutrition.data.HealthViewModel
@@ -47,6 +51,9 @@ fun WearableScreen(padding: Modifier = Modifier) {
     var failure by rememberSaveable { mutableStateOf<ConnectFailure?>(null) }
     var scenario by rememberSaveable { mutableStateOf(DemoScenario.CONNECTS) }
     var showProvider by rememberSaveable { mutableStateOf(false) }
+    // set when a walkthrough sends the user to another app, so we check again on their return
+    var awaitingReturn by rememberSaveable { mutableStateOf(false) }
+    val watchApp = remember { installedWatchApp(context) }
 
     fun showOutcome(outcome: ConnectOutcome) {
         failure = (outcome as? ConnectOutcome.Failed)?.reason
@@ -92,11 +99,38 @@ fun WearableScreen(padding: Modifier = Modifier) {
         when {
             // demo: back to the picker, so a failure can be followed by a success
             useMockData -> flowStep = ConnectStep.DEMO_SETUP
+            // back from Health Connect settings: the pairing step re-reads access itself
+            failed.reason == ConnectFailure.ACCESS_DENIED && flowStep == ConnectStep.GUIDE ->
+                flowStep = ConnectStep.PAIRING
             failed.reason == ConnectFailure.ACCESS_DENIED ->
                 permissionLauncher.launch(viewModel.requiredPermissions)
             failed.reason == ConnectFailure.NO_HEALTH_CONNECT -> openHealthConnectListing(context)
             else -> flowStep = ConnectStep.PAIRING
         }
+    }
+
+    fun openForGuide(guide: WatchGuide) {
+        awaitingReturn = true
+        when {
+            guide == WatchGuide.ALLOW_ACCESS -> openHealthConnectAccess(context)
+            watchApp != null -> context.startActivity(watchApp.second)
+            else -> openHealthConnect(context)
+        }
+    }
+
+    val onReturn by rememberUpdatedState {
+        if (awaitingReturn && flowStep == ConnectStep.GUIDE) {
+            awaitingReturn = false
+            failure?.let { retry(ConnectOutcome.Failed(it)) }
+        }
+    }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) onReturn()
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
     }
 
     val syncState = if (isAuthenticated) {
@@ -124,6 +158,8 @@ fun WearableScreen(padding: Modifier = Modifier) {
                 demoMode = useMockData,
                 isLoading = isLoading,
                 readFailed = errorMessage != null,
+                hasAccess = hasAccess,
+                watchAppLabel = watchApp?.let { "Open ${it.first}" } ?: "Open Health Connect",
                 sources = sources,
                 metrics = healthMetrics
             ),
@@ -138,7 +174,8 @@ fun WearableScreen(padding: Modifier = Modifier) {
                     flowStep = null
                     showProvider = true
                 },
-                onOpenHealthConnect = { openHealthConnect(context) }
+                onOpenHealthConnect = { openHealthConnect(context) },
+                onGuideAction = { openForGuide(it) }
             ),
             modifier = padding
         )
@@ -251,6 +288,29 @@ private fun openHealthConnectListing(context: Context) {
 }
 
 private const val HEALTH_CONNECT_PACKAGE = "com.google.android.apps.healthdata"
+
+/** Companion apps in the order the walkthrough prefers them; the simulated watch first. */
+private val WATCH_APPS = listOf(
+    "Demo Watch Sync" to "sheridan.dheripu.fitnutrition.demowearable",
+    "Google Health" to "com.fitbit.FitbitMobile",
+    "Pixel Watch" to "com.google.android.apps.wear.companion",
+    "Samsung Health" to "com.sec.android.app.shealth",
+    "Garmin Connect" to "com.garmin.android.apps.connectmobile",
+    "Oura" to "com.ouraring.oura"
+)
+
+/** The first watch app installed on this phone, with the intent that opens it. */
+private fun installedWatchApp(context: Context): Pair<String, Intent>? =
+    WATCH_APPS.firstNotNullOfOrNull { (name, pkg) ->
+        context.packageManager.getLaunchIntentForPackage(pkg)?.let { name to it }
+    }
+
+/** Opens FitNutrition's own page in Health Connect, where Allow all is. */
+private fun openHealthConnectAccess(context: Context) {
+    val intent = Intent("android.health.connect.action.MANAGE_HEALTH_PERMISSIONS")
+        .putExtra(Intent.EXTRA_PACKAGE_NAME, context.packageName)
+    if (runCatching { context.startActivity(intent) }.isFailure) openHealthConnect(context)
+}
 
 /** Opens Health Connect's data screen, where the watch's app shows up as a source. */
 private fun openHealthConnect(context: Context) {

@@ -84,8 +84,8 @@ private fun copyFor(reason: ConnectFailure): FailureCopy = when (reason) {
     ConnectFailure.NO_WATCH_DATA -> FailureCopy(
         Icons.Default.WatchOff,
         "Connected, but no watch found",
-        "Health Connect is linked, but no watch has sent it data today. Check that your " +
-            "watch's app shares with Health Connect:",
+        "Health Connect is linked, but no watch has sent it data today. Your watch's app " +
+            "needs to share with Health Connect first. We'll show you where to tap.",
         "Check again",
         "Finish for now"
     )
@@ -100,7 +100,6 @@ internal fun FailedResult(
     val copy = copyFor(failure.reason)
     ResultBadge(copy.icon, MaterialTheme.colorScheme.error, MaterialTheme.colorScheme.onError)
     FlowTitle(copy.title, copy.body, centered = true)
-    if (failure.reason == ConnectFailure.NO_WATCH_DATA) WatchHelp()
     if (demoMode) {
         Text(
             "Simulated failure, demo mode",
@@ -110,20 +109,23 @@ internal fun FailedResult(
             modifier = Modifier.fillMaxWidth()
         )
     }
-    PrimaryAction(copy.retry) { actions.onRetry(failure) }
-    SecondaryAction(copy.dismiss, actions.onClose)
-    if (failure.reason == ConnectFailure.ACCESS_DENIED && !demoMode) {
-        // after two refusals Android stops showing the request, so offer the manual route
-        TextButton(onClick = actions.onOpenHealthConnect, modifier = Modifier.fillMaxWidth()) {
-            Text("Allow it in Health Connect settings instead")
-        }
+    if (failure.reason == ConnectFailure.NO_HEALTH_CONNECT) {
+        PrimaryAction(copy.retry) { actions.onRetry(failure) }
+    } else {
+        // after two refusals Android stops showing the request, so the walkthrough is the
+        // dependable route; a plain retry stays for anyone who already fixed it
+        PrimaryAction("Show me how") { actions.onStep(ConnectStep.GUIDE) }
+        SecondaryAction(copy.retry) { actions.onRetry(failure) }
+    }
+    TextButton(onClick = actions.onClose, modifier = Modifier.fillMaxWidth()) {
+        Text(copy.dismiss)
     }
 }
 
 /** Pick a watch, see the three steps that make its app share with Health Connect. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun WatchHelp() {
+internal fun WatchHelp() {
     var brand by rememberSaveable { mutableStateOf(WatchBrand.FITBIT) }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         WatchBrand.entries.forEach { option ->

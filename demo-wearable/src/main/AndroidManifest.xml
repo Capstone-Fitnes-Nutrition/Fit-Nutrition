@@ -14,6 +14,7 @@
 
     <queries>
         <package android:name="com.google.android.apps.healthdata"/>
+        <package android:name="sheridan.dheripu.fitnutrition"/>
     </queries>
 
     <application
@@ -45,5 +46,13 @@
                 <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE"/>
             </intent-filter>
         </activity-alias>
+        <!-- The demo panel edits the simulated watch's days through this, over adb. -->
+        <receiver
+            android:name=".SetDayReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="sheridan.dheripu.fitnutrition.demowearable.SET_DAY"/>
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

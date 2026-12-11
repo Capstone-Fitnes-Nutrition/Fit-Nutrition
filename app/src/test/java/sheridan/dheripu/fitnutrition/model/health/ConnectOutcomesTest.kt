@@ -40,6 +40,14 @@ class ConnectOutcomesTest {
     }
 
     @Test
+    fun missingAccessIsReportedBeforeAnEmptyDay() {
+        assertEquals(
+            ConnectOutcome.Failed(ConnectFailure.ACCESS_DENIED),
+            ConnectOutcomes.afterSync(readFailed = false, sourceCount = 0, hasAccess = false)
+        )
+    }
+
+    @Test
     fun demoHasOneSuccessAndEveryFailure() {
         val outcomes = DemoScenario.entries.map { it.outcome }
         assertEquals(1, outcomes.count { it == ConnectOutcome.Connected })

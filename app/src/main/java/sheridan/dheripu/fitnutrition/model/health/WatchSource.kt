@@ -37,6 +37,7 @@ object WatchSources {
         "com.withings.wiscale2" to "Withings",
         "com.google.android.apps.healthdata" to "Health Connect",
         "com.google.android.healthconnect.controller" to "Health Connect",
+        "sheridan.dheripu.fitnutrition.demowearable" to "Demo Watch Sync",
         SAMPLE_PACKAGE to "Demo mode"
     )
 

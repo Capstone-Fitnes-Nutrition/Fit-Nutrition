@@ -32,17 +32,28 @@ class HealthConnectWriter(
     private val zone: ZoneId = ZoneId.systemDefault()
 ) {
 
-    private val device = Device(
-        type = Device.TYPE_WATCH,
-        manufacturer = "FitNutrition demo",
-        model = "Demo watch"
-    )
+    // FitNutrition shows this name as the watch the data came from.
+    private val device = Device(type = Device.TYPE_WATCH, model = DEVICE_NAME)
 
     suspend fun sync(today: LocalDate, now: Instant = Instant.now()): List<DemoDay> {
         clear(today)
         val week = DemoWeek.endingOn(today)
         client.insertRecords(week.flatMap { recordsFor(it, now) })
         return week
+    }
+
+    /** Replaces one day, for the demo panel. Only this app's records for that day go. */
+    suspend fun writeDay(day: DemoDay, now: Instant = Instant.now()) {
+        clearDay(day.date)
+        client.insertRecords(recordsFor(day, now))
+    }
+
+    suspend fun clearDay(date: LocalDate) {
+        val range = TimeRangeFilter.between(
+            date.atStartOfDay(zone).toInstant(),
+            date.plusDays(1).atStartOfDay(zone).toInstant()
+        )
+        RECORD_TYPES.forEach { client.deleteRecords(it, range) }
     }
 
     suspend fun clear(today: LocalDate) {
@@ -71,14 +82,19 @@ class HealthConnectWriter(
 
         return buildList {
             if (sleepEnd > sleepStart) add(sleep(sleepStart, sleepEnd))
-            add(
-                RestingHeartRateRecord(
-                    sleepEnd, offset(sleepEnd), day.restingHeartRate.toLong(), meta()
+            // Health Connect rejects zero counts, so a zeroed field from the panel is left out
+            if (day.restingHeartRate > 0) {
+                add(
+                    RestingHeartRateRecord(
+                        sleepEnd, offset(sleepEnd), day.restingHeartRate.toLong(), meta()
+                    )
                 )
-            )
-            if (dayEnd > dayStart) {
+            }
+            if (dayEnd > dayStart && day.steps >= STEP_BLOCKS) {
                 addAll(steps(day, dayStart, dayEnd))
                 add(distance(day, dayStart, dayEnd))
+            }
+            if (dayEnd > dayStart) {
                 exercise(day, dayStart, dayEnd)?.let(::add)
             }
             val caloriesEnd = maxOf(dayEnd, midnight.plusSeconds(60))
@@ -139,6 +155,7 @@ class HealthConnectWriter(
 
     companion object {
         private const val STEP_BLOCKS = 4
+        const val DEVICE_NAME = "Simulated Pixel Watch"
 
         private val RECORD_TYPES: List<KClass<out Record>> = listOf(
             StepsRecord::class,

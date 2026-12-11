@@ -16,6 +16,13 @@
     <!-- Lets the app ask whether the Health Connect provider is installed on Android 11+. -->
     <queries>
         <package android:name="com.google.android.apps.healthdata"/>
+        <!-- watch companion apps the connect walkthrough can open -->
+        <package android:name="sheridan.dheripu.fitnutrition.demowearable"/>
+        <package android:name="com.fitbit.FitbitMobile"/>
+        <package android:name="com.google.android.apps.wear.companion"/>
+        <package android:name="com.sec.android.app.shealth"/>
+        <package android:name="com.garmin.android.apps.connectmobile"/>
+        <package android:name="com.ouraring.oura"/>
     </queries>
 
     <application
