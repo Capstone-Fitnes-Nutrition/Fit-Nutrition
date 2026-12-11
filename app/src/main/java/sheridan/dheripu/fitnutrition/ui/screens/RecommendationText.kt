@@ -37,11 +37,18 @@ object RecommendationText {
         } else {
             "${prescription.sets} × ${prescription.reps}"
         },
-        detail = listOf(prescription.exercise.bodyPart, prescription.exercise.equipment)
+        detail = (listOf(prescription.exercise.bodyPart, prescription.exercise.equipment) +
+            listOfNotNull(
+                prescription.loadKg?.takeIf { it > 0.0 }?.let { "${formatKg(it)} kg" },
+                prescription.targetRir?.let { "stop $it reps short of failure" }
+            ))
             .filter(String::isNotBlank)
             .joinToString(" · ")
             .ifBlank { if (prescription.durationMinutes > 0) "cardio" else "sets × reps" }
     )
+
+    private fun formatKg(kg: Double): String =
+        if (kg % 1.0 == 0.0) kg.toInt().toString() else kg.toString()
 
     /**
      * The flat one-line form, for places with no room to split the figure out: the dismissed

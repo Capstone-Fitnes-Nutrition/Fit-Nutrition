@@ -15,6 +15,8 @@ import sheridan.dheripu.fitnutrition.AuthManager
 import sheridan.dheripu.fitnutrition.model.ContextPreparation
 import sheridan.dheripu.fitnutrition.model.Exercise
 import sheridan.dheripu.fitnutrition.model.MealRecommendationContext
+import sheridan.dheripu.fitnutrition.model.Recipe
+import sheridan.dheripu.fitnutrition.model.WorkoutRecommendationContext
 import sheridan.dheripu.fitnutrition.model.NutritionLog
 import sheridan.dheripu.fitnutrition.model.RecipeFilters
 import sheridan.dheripu.fitnutrition.model.RecommendationResponse
@@ -25,6 +27,7 @@ import sheridan.dheripu.fitnutrition.model.recommendation.MealRecommendationEngi
 import sheridan.dheripu.fitnutrition.model.recommendation.MealRules
 import sheridan.dheripu.fitnutrition.model.recommendation.PreferenceLearner
 import sheridan.dheripu.fitnutrition.model.recommendation.PrescribedExercise
+import sheridan.dheripu.fitnutrition.model.recommendation.RecommendationEngine
 import sheridan.dheripu.fitnutrition.model.recommendation.RecommendationFeedback
 import sheridan.dheripu.fitnutrition.model.recommendation.RecommendationType
 import sheridan.dheripu.fitnutrition.model.recommendation.ScoredRecommendation
@@ -46,6 +49,15 @@ class RecommendationViewModel(
         MealRecommendationEngine(embedder = OnDeviceAi.embedder),
     private val workoutEngine: WorkoutRecommendationEngine =
         WorkoutRecommendationEngine(embedder = OnDeviceAi.embedder),
+    /**
+     * The trained research engines (ml/, assets/recsys/). Null means "use the rule-based
+     * engine above": the flag is off, the assets did not load, or this is a unit test.
+     * Called on [rankingDispatcher] because the first call loads the recipe catalogue.
+     */
+    private val researchMealEngine: () -> RecommendationEngine<MealRecommendationContext, Recipe, MealPick>? =
+        { if (ResearchAssets.enabled) ResearchAssets.mealEngine else null },
+    private val researchWorkoutEngine: () -> RecommendationEngine<WorkoutRecommendationContext, Exercise, PrescribedExercise>? =
+        { if (ResearchAssets.enabled) ResearchAssets.workoutEngine else null },
     /** Where ranking runs: the on-device model is too slow for the main thread. */
     private val rankingDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val clock: () -> Long = System::currentTimeMillis,
@@ -74,11 +86,17 @@ class RecommendationViewModel(
                 RecommendationUiState.NeedsProfile(preparation.missingFields)
             is ContextPreparation.Ready -> {
                 val context = preparation.value.context
-                val candidates = dataSource.recipeCandidates(filtersFor(context))
-                mealPage = (mealPage + 1) % RECIPE_PAGES
+                val research = withContext(rankingDispatcher) { researchMealEngine() }
+                // Reason: the research engine ranks its own offline Food.com catalogue, so it
+                // needs no Spoonacular page (and is not rate limited).
+                val candidates = if (research != null) emptyList() else {
+                    dataSource.recipeCandidates(filtersFor(context)).also {
+                        mealPage = (mealPage + 1) % RECIPE_PAGES
+                    }
+                }
                 val preferences = preferencesFor(userId)
                 val response = withContext(rankingDispatcher) {
-                    mealEngine.recommend(context, candidates, preferences, clock())
+                    (research ?: mealEngine).recommend(context, candidates, preferences, clock())
                 }
                 recordShown(userId, RecommendationType.MEAL, response.recommendations)
                 RecommendationUiState.Meals(
@@ -104,7 +122,8 @@ class RecommendationViewModel(
                 val candidates = exercisesFor(WorkoutTargetPlanner.bodyPartsFor(context))
                 val preferences = preferencesFor(userId)
                 val response = withContext(rankingDispatcher) {
-                    workoutEngine.recommend(context, candidates, preferences, clock())
+                    (researchWorkoutEngine() ?: workoutEngine)
+                        .recommend(context, candidates, preferences, clock())
                 }
                 recordShown(userId, RecommendationType.WORKOUT, response.recommendations)
                 val syncedNote = syncedLevel?.let { "Using today's synced activity level ($it)." }
@@ -301,6 +320,10 @@ class RecommendationViewModel(
                         sets = prescription.sets,
                         reps = prescription.reps,
                         time = prescription.durationMinutes,
+                        // Logged as prescribed; a "how hard was it" prompt for the real RIR
+                        // is the next step (see ml/ANDROID_INTEGRATION.md).
+                        loadKg = prescription.loadKg ?: 0.0,
+                        rir = prescription.targetRir ?: -1,
                         completedAt = clock()
                     )
                 )

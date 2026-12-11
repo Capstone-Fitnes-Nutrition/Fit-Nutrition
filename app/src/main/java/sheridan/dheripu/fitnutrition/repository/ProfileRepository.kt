@@ -51,6 +51,13 @@ class ProfileRepository(
             "dietaryPreference" to profile.dietaryPreference,
             "dietaryRestrictions" to profile.dietaryRestrictions,
             "availableEquipment" to profile.availableEquipment,
+            "likedFlavours" to profile.likedFlavours,
+            "dislikedFlavours" to profile.dislikedFlavours,
+            "daysPerWeek" to profile.daysPerWeek,
+            "sessionMinutes" to profile.sessionMinutes,
+            "injuries" to profile.injuries,
+            "favouriteEquipment" to profile.favouriteEquipment,
+            "tasteResetAt" to profile.tasteResetAt,
             "updatedAt" to FieldValue.serverTimestamp()
         )
 

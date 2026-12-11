@@ -101,7 +101,7 @@ class FirebaseRecommendationDataSource(
     }
 
     companion object {
-        private const val FEEDBACK_LIMIT = 100L
+        private const val FEEDBACK_LIMIT = 300L
         private const val HEALTH_TIMEOUT_MILLIS = 3_000L
     }
 }

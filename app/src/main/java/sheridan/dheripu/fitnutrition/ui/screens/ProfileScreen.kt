@@ -48,6 +48,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import sheridan.dheripu.fitnutrition.AuthManager
 import sheridan.dheripu.fitnutrition.data.ProfileViewModel
+import sheridan.dheripu.fitnutrition.data.TasteProfileViewModel
 import sheridan.dheripu.fitnutrition.model.User
 import sheridan.dheripu.fitnutrition.ui.components.ScreenHeader
 
@@ -59,11 +60,14 @@ private val dietaryPreferences = listOf("No preference", "Vegetarian", "Vegan", 
 fun ProfileScreen(
     onLogout: () -> Unit,
     modifier: Modifier = Modifier,
-    profileViewModel: ProfileViewModel = viewModel()
+    profileViewModel: ProfileViewModel = viewModel(),
+    tasteViewModel: TasteProfileViewModel = viewModel()
 ) {
     val currentUser = AuthManager.currentUser
     val uiState by profileViewModel.uiState.collectAsStateWithLifecycle()
+    val tasteState by tasteViewModel.state.collectAsStateWithLifecycle()
     var isEditing by rememberSaveable { mutableStateOf(false) }
+    var showQuiz by rememberSaveable { mutableStateOf(false) }
 
     var name by rememberSaveable { mutableStateOf("") }
     var weight by rememberSaveable { mutableStateOf("") }
@@ -104,8 +108,14 @@ fun ProfileScreen(
     LaunchedEffect(uiState.saveMessage) {
         if (uiState.saveMessage != null) {
             isEditing = false
+            showQuiz = false
             profileViewModel.clearSaveMessage()
         }
+    }
+
+    // Recompute the learned profile whenever the saved profile (quiz, reset) changes.
+    LaunchedEffect(uiState.profile) {
+        if (uiState.profile != null) tasteViewModel.refresh()
     }
 
     Column(
@@ -129,6 +139,17 @@ fun ProfileScreen(
                 ) {
                     CircularProgressIndicator()
                 }
+            }
+
+            showQuiz && uiState.profile != null -> {
+                TasteQuiz(
+                    profile = uiState.profile,
+                    isSaving = uiState.isSaving,
+                    onSave = { liked, disliked, days, minutes, injuries, equipment ->
+                        profileViewModel.saveQuiz(liked, disliked, days, minutes, injuries, equipment)
+                    },
+                    onCancel = { showQuiz = false }
+                )
             }
 
             isEditing -> {
@@ -191,6 +212,18 @@ fun ProfileScreen(
                         isEditing = true
                     }
                 )
+                if (uiState.profile != null) {
+                    Spacer(modifier = Modifier.height(16.dp))
+                    TasteProfileSection(
+                        state = tasteState,
+                        quizTaken = uiState.profile?.let {
+                            it.likedFlavours.isNotEmpty() || it.dislikedFlavours.isNotEmpty() ||
+                                it.daysPerWeek.isNotBlank()
+                        } == true,
+                        onTakeQuiz = { showQuiz = true },
+                        onReset = { profileViewModel.resetTaste() }
+                    )
+                }
             }
         }
 

@@ -44,6 +44,10 @@ android {
         // sleep to it there; the mock is what gives the tab something to show.
         buildConfigField("boolean", "USE_MOCK_HEALTH",
             secret("USE_MOCK_HEALTH").equals("true", ignoreCase = true).toString())
+        // On by default. Set USE_RESEARCH_ENGINE=false in local.properties to go back to the
+        // rule-based recommenders (kept for the side-by-side comparison).
+        buildConfigField("boolean", "USE_RESEARCH_ENGINE",
+            (!secret("USE_RESEARCH_ENGINE").equals("false", ignoreCase = true)).toString())
     }
 
     buildTypes {
@@ -106,6 +110,8 @@ dependencies {
     // added retrofit dependencies
     implementation ("com.squareup.retrofit2:retrofit:2.9.0")
     implementation ("com.squareup.retrofit2:converter-gson:2.9.0")
+    // Parses the trained recommender assets (assets/recsys/).
+    implementation("com.google.code.gson:gson:2.10.1")
     implementation("com.squareup.okhttp3:logging-interceptor:4.11.0")
 
     // Coil for image loading

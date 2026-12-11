@@ -24,6 +24,11 @@ import coil.compose.AsyncImage
 import sheridan.dheripu.fitnutrition.AuthManager
 import sheridan.dheripu.fitnutrition.data.NutritionViewModel
 import sheridan.dheripu.fitnutrition.data.RecipeViewModel
+import sheridan.dheripu.fitnutrition.data.ResearchAssets
+import sheridan.dheripu.fitnutrition.model.recommendation.research.FsaTrafficLights
+import sheridan.dheripu.fitnutrition.model.recommendation.research.Light
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import sheridan.dheripu.fitnutrition.model.Ingredient
 import sheridan.dheripu.fitnutrition.model.Recipe
 import kotlin.math.roundToInt
@@ -38,16 +43,36 @@ fun RecipeDetailScreen(
 ) {
     // State variables
     var recipe by remember { mutableStateOf<Recipe?>(null) }
+    // Reason: the healthier swap opens in place, so the shown recipe can differ from the one
+    // the screen was opened with.
+    var shownId by remember(recipeId) { mutableStateOf(recipeId) }
+    var fsaLights by remember { mutableStateOf<FsaTrafficLights?>(null) }
+    var healthierSwap by remember { mutableStateOf<Recipe?>(null) }
     var isLoading by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     val nutritionUiState by nutritionViewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     
     // Load recipe details when screen opens
-    LaunchedEffect(recipeId) {
+    LaunchedEffect(shownId) {
         isLoading = true
+        fsaLights = null
+        healthierSwap = null
         try {
-            val result = recipeViewModel.getRecipeById(recipeId)
+            val result = recipeViewModel.getRecipeById(shownId)
+            // Catalogue recipes (negative ids) get UK FSA lights and a healthier swap.
+            if (shownId < 0 && ResearchAssets.enabled) {
+                val id = shownId
+                val (lights, swap) = withContext(Dispatchers.Default) {
+                    val catalogue = ResearchAssets.meals
+                    Pair(
+                        catalogue?.byAppId(id)?.let { FsaTrafficLights.of(it) },
+                        catalogue?.healthierSwap(id)?.let { catalogue.toRecipe(it) }
+                    )
+                }
+                fsaLights = lights
+                healthierSwap = swap
+            }
             if (result != null) {
                 recipe = result
             } else {
@@ -146,7 +171,10 @@ fun RecipeDetailScreen(
                     recipe = loadedRecipe,
                     isLogging = nutritionUiState.isLogging,
                     onLogMeal = { nutritionViewModel.logRecipe(loadedRecipe) },
-                    modifier = Modifier.padding(innerPadding)
+                    modifier = Modifier.padding(innerPadding),
+                    fsaLights = fsaLights,
+                    healthierSwap = healthierSwap,
+                    onOpenSwap = { swap -> shownId = swap.id }
                 )
             }
         }
@@ -158,15 +186,24 @@ fun RecipeDetailContent(
     recipe: Recipe,
     isLogging: Boolean,
     onLogMeal: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    fsaLights: FsaTrafficLights? = null,
+    healthierSwap: Recipe? = null,
+    onOpenSwap: (Recipe) -> Unit = {}
 ) {
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(16.dp),
         contentPadding = PaddingValues(bottom = 20.dp)
     ) {
-        // 1. RECIPE IMAGE
-        item {
+        // HEALTH: UK FSA traffic lights and a healthier swap (offline catalogue recipes)
+        if (fsaLights != null || healthierSwap != null) {
+            item {
+                FsaCard(fsaLights, healthierSwap, onOpenSwap, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            }
+        }
+        // 1. RECIPE IMAGE (catalogue recipes have none)
+        if (recipe.image.isNotBlank()) item {
             Box(modifier = Modifier.fillMaxWidth()) {
                 AsyncImage(
                     model = recipe.image,
@@ -587,4 +624,54 @@ private fun getCalories(recipe: Recipe): String {
         ?.find { it.name.equals("Calories", ignoreCase = true) }
         ?.let { "${it.amount.roundToInt()}" }
         ?: "N/A"
+}
+
+
+/**
+ * UK FSA front-of-pack traffic lights (DH/FSA 2016) and the healthier swap: the most similar
+ * recipe with fewer FSA points (after Elsweiler, Trattner & Harvey 2017).
+ */
+@Composable
+private fun FsaCard(
+    lights: FsaTrafficLights?,
+    swap: Recipe?,
+    onOpenSwap: (Recipe) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Card(modifier = modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            lights?.let {
+                Text("Traffic lights per 100 g", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LightChip("Fat", it.fat)
+                    LightChip("Saturates", it.saturates)
+                    LightChip("Sugars", it.sugars)
+                    LightChip("Salt", it.salt)
+                }
+                Text(
+                    "FSA score ${it.points} (4 healthiest, 12 least healthy)",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            swap?.let {
+                OutlinedButton(onClick = { onOpenSwap(it) }) {
+                    Text("Healthier swap: ${it.title}", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LightChip(label: String, light: Light) {
+    val colour = when (light) {
+        Light.GREEN -> androidx.compose.ui.graphics.Color(0xFF2E7D32)
+        Light.AMBER -> androidx.compose.ui.graphics.Color(0xFFF9A825)
+        Light.RED -> androidx.compose.ui.graphics.Color(0xFFC62828)
+    }
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(modifier = Modifier.size(14.dp).clip(CircleShape).background(colour))
+        Text(label, style = MaterialTheme.typography.labelSmall)
+    }
 }

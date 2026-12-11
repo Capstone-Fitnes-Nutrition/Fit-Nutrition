@@ -100,7 +100,8 @@ class ProfileViewModel(
             return
         }
 
-        val profile = User(
+        val existing = _uiState.value.profile
+        val profile = (existing ?: User()).copy(
             id = firebaseUser.uid,
             email = firebaseUser.email.orEmpty(),
             name = name.trim(),
@@ -139,6 +140,62 @@ class ProfileViewModel(
                     isSaving = false,
                     errorMessage = message
                 )
+            }
+        )
+    }
+
+    /** Saves the onboarding quiz answers onto the existing profile. */
+    fun saveQuiz(
+        likedFlavours: List<String>,
+        dislikedFlavours: List<String>,
+        daysPerWeek: String,
+        sessionMinutes: String,
+        injuries: List<String>,
+        favouriteEquipment: List<String>
+    ) {
+        update("Quiz saved") {
+            it.copy(
+                likedFlavours = likedFlavours,
+                dislikedFlavours = dislikedFlavours,
+                daysPerWeek = daysPerWeek,
+                sessionMinutes = sessionMinutes,
+                injuries = injuries,
+                favouriteEquipment = favouriteEquipment
+            )
+        }
+    }
+
+    /**
+     * Starts the taste and training-style profile again: clears the quiz likes and makes
+     * the engines ignore feedback given before now. Nothing is deleted from the log.
+     */
+    fun resetTaste(nowMillis: Long = System.currentTimeMillis()) {
+        update("Profile reset") {
+            it.copy(
+                likedFlavours = emptyList(),
+                dislikedFlavours = emptyList(),
+                favouriteEquipment = emptyList(),
+                tasteResetAt = nowMillis
+            )
+        }
+    }
+
+    private fun update(message: String, change: (User) -> User) {
+        val current = _uiState.value.profile
+        if (AuthManager.currentUser == null || current == null) {
+            _uiState.value = _uiState.value.copy(errorMessage = "Save your profile first")
+            return
+        }
+        val profile = change(current)
+        _uiState.value = _uiState.value.copy(isSaving = true, errorMessage = null, saveMessage = null)
+        profileRepository.saveProfile(
+            profile = profile,
+            isNewProfile = false,
+            onSuccess = {
+                _uiState.value = _uiState.value.copy(isSaving = false, profile = profile, saveMessage = message)
+            },
+            onError = { error ->
+                _uiState.value = _uiState.value.copy(isSaving = false, errorMessage = error)
             }
         )
     }

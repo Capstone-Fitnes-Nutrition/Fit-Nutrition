@@ -1,6 +1,9 @@
 package sheridan.dheripu.fitnutrition.repository
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import retrofit2.Response
+import sheridan.dheripu.fitnutrition.data.ResearchAssets
 import sheridan.dheripu.fitnutrition.data.RetrofitClient
 import sheridan.dheripu.fitnutrition.model.Nutrition
 import sheridan.dheripu.fitnutrition.model.Recipe
@@ -37,6 +40,8 @@ class RecipeRepository {
     }
 
     suspend fun getRecipeById(id: Int): Recipe? {
+        // Research-engine suggestions come from the offline Food.com catalogue (negative ids).
+        catalogueRecipe(id)?.let { return it }
         if (!RetrofitClient.isConfigured) {
             return MockRecipes.all.find { it.id == id }
         }
@@ -49,6 +54,13 @@ class RecipeRepository {
             throw RecipeApiException(response.failureMessage())
         }
         return response.body()?.normalized()
+    }
+
+    private suspend fun catalogueRecipe(id: Int): Recipe? {
+        if (id >= 0 || !ResearchAssets.enabled) return null
+        return withContext(Dispatchers.IO) {
+            ResearchAssets.meals?.let { catalogue -> catalogue.indexOfAppId(id)?.let(catalogue.asRecipes::get) }
+        }
     }
 
     /**
