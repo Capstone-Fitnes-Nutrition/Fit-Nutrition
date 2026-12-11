@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import sheridan.dheripu.fitnutrition.AuthManager
+import sheridan.dheripu.fitnutrition.model.QuizAnswers
 import sheridan.dheripu.fitnutrition.model.User
 import sheridan.dheripu.fitnutrition.repository.ProfileRepository
 
@@ -145,24 +146,8 @@ class ProfileViewModel(
     }
 
     /** Saves the onboarding quiz answers onto the existing profile. */
-    fun saveQuiz(
-        likedFlavours: List<String>,
-        dislikedFlavours: List<String>,
-        daysPerWeek: String,
-        sessionMinutes: String,
-        injuries: List<String>,
-        favouriteEquipment: List<String>
-    ) {
-        update("Quiz saved") {
-            it.copy(
-                likedFlavours = likedFlavours,
-                dislikedFlavours = dislikedFlavours,
-                daysPerWeek = daysPerWeek,
-                sessionMinutes = sessionMinutes,
-                injuries = injuries,
-                favouriteEquipment = favouriteEquipment
-            )
-        }
+    fun saveQuiz(answers: QuizAnswers) {
+        update("Quiz saved") { answers.applyTo(it) }
     }
 
     /**

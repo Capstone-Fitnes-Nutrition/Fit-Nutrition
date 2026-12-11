@@ -77,12 +77,25 @@ fun FitNutritionApp() {
             }
             AppState.Auth -> {
                 AuthNavigation(
-                    onAuthSuccess = { appState = AppState.MainApp() }
+                    onAuthSuccess = { appState = AppState.MainApp() },
+                    onRegisterSuccess = { appState = AppState.Onboarding }
+                )
+            }
+            AppState.Onboarding -> {
+                OnboardingScreen(
+                    onDone = { appState = AppState.MainApp() },
+                    onOpenProfileEditor = {
+                        appState = AppState.MainApp(
+                            selectedRoute = NavigationItem.Profile.route,
+                            editProfile = true
+                        )
+                    }
                 )
             }
             is AppState.MainApp -> {
                 MainAppScreen(
                     initialRoute = (appState as AppState.MainApp).selectedRoute,
+                    startEditingProfile = (appState as AppState.MainApp).editProfile,
                     onLogout = {
                         AuthManager.logout()
                         appState = AppState.Auth
@@ -125,7 +138,7 @@ fun FitNutritionApp() {
 }
 
 @Composable
-fun AuthNavigation(onAuthSuccess: () -> Unit) {
+fun AuthNavigation(onAuthSuccess: () -> Unit, onRegisterSuccess: () -> Unit = onAuthSuccess) {
     var showLogin by remember { mutableStateOf(true) }
 
     if (showLogin) {
@@ -135,7 +148,7 @@ fun AuthNavigation(onAuthSuccess: () -> Unit) {
         )
     } else {
         RegisterScreen(
-            onRegisterSuccess = onAuthSuccess,
+            onRegisterSuccess = onRegisterSuccess,
             onNavigateToLogin = { showLogin = true }
         )
     }
@@ -144,6 +157,7 @@ fun AuthNavigation(onAuthSuccess: () -> Unit) {
 @Composable
 fun MainAppScreen(
     initialRoute: String,
+    startEditingProfile: Boolean = false,
     onNavigateToRecipeDetail: (Int, String) -> Unit,
     onLogout: () -> Unit,
     onNavigateToWorkoutAnalytics : () -> Unit,
@@ -151,6 +165,13 @@ fun MainAppScreen(
 ) {
 
     var currentRoute by remember(initialRoute) { mutableStateOf(initialRoute) }
+    // Reason: "Complete profile" on a suggestion card should land in the editor, not on the
+    // summary with the edit button still to find.
+    var editProfileRequested by remember(startEditingProfile) { mutableStateOf(startEditingProfile) }
+    val openProfileEditor = {
+        editProfileRequested = true
+        currentRoute = NavigationItem.Profile.route
+    }
 
     val navigationItems = listOf(
         NavigationItem.Home,
@@ -185,13 +206,13 @@ fun MainAppScreen(
                         onNavigateToRecipeDetail(recipeId, currentScreen.route)
                     },
                     onNavigateToNutritionAnalytics = onNavigateToNutritionAnalytics,
-                    onNavigateToProfile = { currentRoute = NavigationItem.Profile.route })
+                    onNavigateToProfile = openProfileEditor)
             }
             is NavigationItem.Fitness -> {
                 FitnessScreen(
                     padding = Modifier.padding(innerPadding),
                     onNavigateToWorkoutAnalytics = onNavigateToWorkoutAnalytics,
-                    onNavigateToProfile = { currentRoute = NavigationItem.Profile.route }
+                    onNavigateToProfile = openProfileEditor
                 )
             }
             is NavigationItem.Health -> {
@@ -200,7 +221,9 @@ fun MainAppScreen(
             is NavigationItem.Profile -> {
                 ProfileScreen(
                     onLogout = onLogout,
-                    modifier = Modifier.padding(innerPadding)
+                    modifier = Modifier.padding(innerPadding),
+                    startEditing = editProfileRequested,
+                    onStartEditingHandled = { editProfileRequested = false }
                 )
             }
         }
@@ -210,7 +233,12 @@ fun MainAppScreen(
 sealed class AppState {
     object Loading : AppState()
     object Auth : AppState()
-    data class MainApp(val selectedRoute: String = NavigationItem.Home.route) : AppState()
+    data class MainApp(
+        val selectedRoute: String = NavigationItem.Home.route,
+        val editProfile: Boolean = false
+    ) : AppState()
+    /** The two-step taste and training quiz, shown once right after registration. */
+    object Onboarding : AppState()
     data class RecipeDetail(val recipeId: Int, val returnRoute: String) : AppState()
     object WorkoutAnalytics : AppState()
     object NutritionAnalytics : AppState()

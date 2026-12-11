@@ -17,12 +17,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import sheridan.dheripu.fitnutrition.data.TasteProfileUiState
+import sheridan.dheripu.fitnutrition.model.QuizAnswers
 import sheridan.dheripu.fitnutrition.model.User
+import sheridan.dheripu.fitnutrition.model.needsActivityLevel
+import sheridan.dheripu.fitnutrition.model.needsAvailableEquipment
+import sheridan.dheripu.fitnutrition.model.needsDietaryPreference
 
 /** Food.com tags offered in the quiz (keys of assets/recsys/flavour_vocab.json). */
 private val quizFlavours = listOf(
@@ -45,23 +50,31 @@ private val quizMinutes = listOf("20", "30", "45", "60", "90")
 private fun labelOf(key: String): String =
     key.substringAfter(':').replace('-', ' ').replaceFirstChar(Char::uppercase)
 
+/** The quiz's two steps, food first, then training. */
+private enum class QuizStep { FOOD, FITNESS }
+
 /**
- * The onboarding quiz. Tap a food once to like it, twice to avoid it, three times to clear.
- * Liked and avoided foods seed the flavour profile; the workout answers set session size,
- * injuries to keep out, and the equipment the training-style profile starts from.
+ * The onboarding quiz, in two steps: food first, then training.
+ *
+ * Food: tap a food once to like it, twice to avoid it, three times to clear. Liked and avoided
+ * foods seed the flavour profile. Training: session size, injuries to keep out, and the
+ * equipment the training-style profile starts from.
+ *
+ * Reason: a brand-new user's profile has no dietary preference, activity level or equipment,
+ * and both engines refuse to run without them. Each step also asks for whichever of those is
+ * still blank, so finishing the quiz is enough to get suggestions.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TasteQuiz(
     profile: User?,
     isSaving: Boolean,
-    onSave: (
-        liked: List<String>, disliked: List<String>, days: String, minutes: String,
-        injuries: List<String>, equipment: List<String>
-    ) -> Unit,
+    onSave: (QuizAnswers) -> Unit,
     onCancel: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    cancelLabel: String = "Cancel"
 ) {
+    var step by rememberSaveable { mutableStateOf(QuizStep.FOOD) }
     var liked by remember { mutableStateOf(profile?.likedFlavours.orEmpty().toSet()) }
     var disliked by remember { mutableStateOf(profile?.dislikedFlavours.orEmpty().toSet()) }
     var days by remember { mutableStateOf(profile?.daysPerWeek.orEmpty().ifBlank { "3" }) }
@@ -69,42 +82,86 @@ fun TasteQuiz(
     var injuries by remember { mutableStateOf(profile?.injuries.orEmpty().toSet()) }
     var equipment by remember { mutableStateOf(profile?.favouriteEquipment.orEmpty().toSet()) }
 
+    // Profile fields the engines need, asked only while they are blank.
+    val askDiet = profile?.needsDietaryPreference ?: true
+    val askActivity = profile?.needsActivityLevel ?: true
+    val askOwned = profile?.needsAvailableEquipment ?: true
+    var diet by remember { mutableStateOf(dietaryPreferences.first()) }
+    var activity by remember { mutableStateOf(activityLevels[1]) }
+    var owned by remember { mutableStateOf(setOf("body weight")) }
+
     Card(modifier = modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Taste and training quiz", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Text(
-                "Tap a food once if you like it, twice if you'd rather avoid it.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                when (step) {
+                    QuizStep.FOOD -> "Step 1 of 2: What do you like to eat?"
+                    QuizStep.FITNESS -> "Step 2 of 2: How do you like to train?"
+                },
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
             )
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                quizFlavours.forEach { key ->
-                    val state = when (key) { in liked -> "♥ "; in disliked -> "✕ "; else -> "" }
-                    FilterChip(
-                        selected = key in liked || key in disliked,
-                        onClick = {
-                            when (key) {
-                                in liked -> { liked = liked - key; disliked = disliked + key }
-                                in disliked -> disliked = disliked - key
-                                else -> liked = liked + key
-                            }
-                        },
-                        label = { Text(state + labelOf(key)) }
+            when (step) {
+                QuizStep.FOOD -> {
+                    Text(
+                        "Tap a food once if you like it, twice if you'd rather avoid it.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        quizFlavours.forEach { key ->
+                            val state = when (key) { in liked -> "♥ "; in disliked -> "✕ "; else -> "" }
+                            FilterChip(
+                                selected = key in liked || key in disliked,
+                                onClick = {
+                                    when (key) {
+                                        in liked -> { liked = liked - key; disliked = disliked + key }
+                                        in disliked -> disliked = disliked - key
+                                        else -> liked = liked + key
+                                    }
+                                },
+                                label = { Text(state + labelOf(key)) }
+                            )
+                        }
+                    }
+                    if (askDiet) QuizSingleChoice("Dietary preference", dietaryPreferences, diet) { diet = it }
+                }
+                QuizStep.FITNESS -> {
+                    if (askActivity) QuizSingleChoice("How active are you?", activityLevels, activity) { activity = it }
+                    if (askOwned) QuizMultiChoice("Equipment you have", quizEquipment, owned) { owned = it }
+                    QuizSingleChoice("Training days per week", quizDays, days) { days = it }
+                    QuizSingleChoice("Minutes per session", quizMinutes, minutes) { minutes = it }
+                    QuizMultiChoice("Equipment you enjoy", quizEquipment, equipment) { equipment = it }
+                    QuizMultiChoice("Injuries to work around", quizInjuries, injuries) { injuries = it }
                 }
             }
-            QuizSingleChoice("Training days per week", quizDays, days) { days = it }
-            QuizSingleChoice("Minutes per session", quizMinutes, minutes) { minutes = it }
-            QuizMultiChoice("Equipment you enjoy", quizEquipment, equipment) { equipment = it }
-            QuizMultiChoice("Injuries to work around", quizInjuries, injuries) { injuries = it }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = onCancel, enabled = !isSaving) { Text("Cancel") }
-                Button(
-                    onClick = {
-                        onSave(liked.toList(), disliked.toList(), days, minutes, injuries.toList(), equipment.toList())
-                    },
-                    enabled = !isSaving
-                ) { Text("Save answers") }
+                when (step) {
+                    QuizStep.FOOD -> {
+                        OutlinedButton(onClick = onCancel, enabled = !isSaving) { Text(cancelLabel) }
+                        Button(onClick = { step = QuizStep.FITNESS }) { Text("Next") }
+                    }
+                    QuizStep.FITNESS -> {
+                        OutlinedButton(onClick = { step = QuizStep.FOOD }, enabled = !isSaving) { Text("Back") }
+                        Button(
+                            onClick = {
+                                onSave(
+                                    QuizAnswers(
+                                        likedFlavours = liked.toList(),
+                                        dislikedFlavours = disliked.toList(),
+                                        daysPerWeek = days,
+                                        sessionMinutes = minutes,
+                                        injuries = injuries.toList(),
+                                        favouriteEquipment = equipment.toList(),
+                                        dietaryPreference = diet.takeIf { askDiet },
+                                        activityLevel = activity.takeIf { askActivity },
+                                        availableEquipment = owned.toList().takeIf { askOwned }
+                                    )
+                                )
+                            },
+                            enabled = !isSaving
+                        ) { Text("Save answers") }
+                    }
+                }
             }
         }
     }

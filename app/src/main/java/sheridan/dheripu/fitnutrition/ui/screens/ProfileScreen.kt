@@ -50,16 +50,19 @@ import sheridan.dheripu.fitnutrition.AuthManager
 import sheridan.dheripu.fitnutrition.data.ProfileViewModel
 import sheridan.dheripu.fitnutrition.data.TasteProfileViewModel
 import sheridan.dheripu.fitnutrition.model.User
+import sheridan.dheripu.fitnutrition.model.quizTaken
 import sheridan.dheripu.fitnutrition.ui.components.ScreenHeader
 
 private val fitnessGoals = listOf("Weight Loss", "Muscle Gain", "Maintenance", "General Fitness")
-private val activityLevels = listOf("Sedentary", "Lightly Active", "Moderately Active", "Very Active")
-private val dietaryPreferences = listOf("No preference", "Vegetarian", "Vegan", "Pescatarian", "Gluten-free")
+internal val activityLevels = listOf("Sedentary", "Lightly Active", "Moderately Active", "Very Active")
+internal val dietaryPreferences = listOf("No preference", "Vegetarian", "Vegan", "Pescatarian", "Gluten-free")
 
 @Composable
 fun ProfileScreen(
     onLogout: () -> Unit,
     modifier: Modifier = Modifier,
+    startEditing: Boolean = false,
+    onStartEditingHandled: () -> Unit = {},
     profileViewModel: ProfileViewModel = viewModel(),
     tasteViewModel: TasteProfileViewModel = viewModel()
 ) {
@@ -68,6 +71,8 @@ fun ProfileScreen(
     val tasteState by tasteViewModel.state.collectAsStateWithLifecycle()
     var isEditing by rememberSaveable { mutableStateOf(false) }
     var showQuiz by rememberSaveable { mutableStateOf(false) }
+    // Set while a profile that did not exist yet is being saved, so the quiz can follow it.
+    var savingNewProfile by rememberSaveable { mutableStateOf(false) }
 
     var name by rememberSaveable { mutableStateOf("") }
     var weight by rememberSaveable { mutableStateOf("") }
@@ -105,10 +110,23 @@ fun ProfileScreen(
         }
     }
 
+    // A "Complete profile" button elsewhere asked for the editor, not the summary.
+    LaunchedEffect(startEditing, uiState.isLoading) {
+        if (startEditing && !uiState.isLoading) {
+            populateForm(uiState.profile)
+            showQuiz = false
+            isEditing = true
+            onStartEditingHandled()
+        }
+    }
+
     LaunchedEffect(uiState.saveMessage) {
         if (uiState.saveMessage != null) {
             isEditing = false
-            showQuiz = false
+            // Reason: a user whose profile was missing never reached the quiz, because it only
+            // shows once a profile exists. Their first save leads straight into it.
+            showQuiz = savingNewProfile && uiState.profile?.quizTaken == false
+            savingNewProfile = false
             profileViewModel.clearSaveMessage()
         }
     }
@@ -145,14 +163,13 @@ fun ProfileScreen(
                 TasteQuiz(
                     profile = uiState.profile,
                     isSaving = uiState.isSaving,
-                    onSave = { liked, disliked, days, minutes, injuries, equipment ->
-                        profileViewModel.saveQuiz(liked, disliked, days, minutes, injuries, equipment)
-                    },
+                    onSave = { answers -> profileViewModel.saveQuiz(answers) },
                     onCancel = { showQuiz = false }
                 )
             }
 
             isEditing -> {
+                if (uiState.isProfileMissing) MissingProfileNotice()
                 ProfileEditor(
                     name = name,
                     onNameChange = { name = it },
@@ -180,6 +197,7 @@ fun ProfileScreen(
                         isEditing = false
                     },
                     onSave = {
+                        savingNewProfile = uiState.isProfileMissing
                         profileViewModel.saveProfile(
                             name = name,
                             weight = weight,
@@ -216,10 +234,7 @@ fun ProfileScreen(
                     Spacer(modifier = Modifier.height(16.dp))
                     TasteProfileSection(
                         state = tasteState,
-                        quizTaken = uiState.profile?.let {
-                            it.likedFlavours.isNotEmpty() || it.dislikedFlavours.isNotEmpty() ||
-                                it.daysPerWeek.isNotBlank()
-                        } == true,
+                        quizTaken = uiState.profile?.quizTaken == true,
                         onTakeQuiz = { showQuiz = true },
                         onReset = { profileViewModel.resetTaste() }
                     )
@@ -579,6 +594,37 @@ private fun ProfileDropdown(
                     }
                 )
             }
+        }
+    }
+}
+
+/**
+ * Says why the editor opened by itself. Without it a user with no saved profile saw an empty
+ * form, no taste quiz and no suggestions, and nothing said that saving would unlock them.
+ */
+@Composable
+private fun MissingProfileNotice() {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+        )
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                "Set up your profile first",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                "Meal and workout suggestions and the taste quiz need a saved profile. " +
+                    "Fill in the details below and save. The quiz opens next.",
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(top = 4.dp)
+            )
         }
     }
 }
