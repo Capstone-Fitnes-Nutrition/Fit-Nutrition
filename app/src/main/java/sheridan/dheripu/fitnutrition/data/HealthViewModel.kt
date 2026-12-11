@@ -18,6 +18,7 @@ import sheridan.dheripu.fitnutrition.BuildConfig
 import sheridan.dheripu.fitnutrition.model.HealthMetrics
 import sheridan.dheripu.fitnutrition.model.health.HealthAlert
 import sheridan.dheripu.fitnutrition.model.health.HealthAlertEvaluator
+import sheridan.dheripu.fitnutrition.model.health.HealthWeek
 import sheridan.dheripu.fitnutrition.model.health.WatchSource
 import sheridan.dheripu.fitnutrition.repository.HealthRepository
 import sheridan.dheripu.fitnutrition.repository.MockHealthOverrideStore
@@ -61,6 +62,9 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
     private val _weeklyMetrics = MutableStateFlow<List<HealthMetrics>>(emptyList())
     val weeklyMetrics: StateFlow<List<HealthMetrics>> = _weeklyMetrics.asStateFlow()
 
+    // last week Firestore sent, shown again when sample data is switched off
+    private var savedWeek: List<HealthMetrics> = emptyList()
+
     private val _sources = MutableStateFlow<List<WatchSource>>(emptyList())
 
     /** Apps and devices that wrote today's records, watches first. */
@@ -93,6 +97,8 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
         // switching modes starts from "not connected", so the connect flow can be shown
         disconnected = true
         _healthMetrics.value = null
+        // the week and alerts follow the same source as Today
+        _weeklyMetrics.value = if (enabled) emptyList() else savedWeek
         _sources.value = emptyList()
         _errorMessage.value = null
         checkAuthentication()
@@ -137,10 +143,16 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
             _errorMessage.value = "Connect Health Connect first."
             return
         }
+        val sample = _useMockData.value
         viewModelScope.launch {
             _isLoading.value = true
             _errorMessage.value = null
             val result = source.fetchDay(today())
+            // the mode changed while reading: drop this result, the new mode fetches its own
+            if (sample != _useMockData.value) {
+                _isLoading.value = false
+                return@launch
+            }
             // sources before the spinner stops, so the connect flow can judge the result
             if (result.isSuccess) _sources.value = source.sourcesFor(today())
             // stop the spinner as soon as we have numbers, don't wait for the save
@@ -148,7 +160,8 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
             result
                 .onSuccess { metrics ->
                     _healthMetrics.value = metrics
-                    persistInBackground(metrics)
+                    showLocally(listOf(metrics))
+                    if (sample) loadSampleWeek() else persistInBackground(metrics)
                 }
                 .onFailure { error ->
                     _errorMessage.value = error.message ?: "Could not sync your health data."
@@ -156,11 +169,19 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    // Sample data stays on the phone, so it never overwrites the user's saved history.
+    private fun loadSampleWeek() {
+        viewModelScope.launch {
+            val days = source.fetchRecentDays(HISTORY_DAYS)
+            if (_useMockData.value) showLocally(days)
+        }
+    }
+
     private fun persistInBackground(today: HealthMetrics) {
         viewModelScope.launch {
             saveToHistory(today)
             val days = source.fetchRecentDays(HISTORY_DAYS)
-            showLocally(days)
+            if (!_useMockData.value) showLocally(days)
             days.forEach { saveToHistory(it) }
         }
     }
@@ -168,8 +189,7 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
     // Show the week right away instead of waiting for Firestore to send it back.
     private fun showLocally(days: List<HealthMetrics>) {
         if (days.isEmpty()) return
-        val byDate = (days + _weeklyMetrics.value).associateBy { it.date }
-        _weeklyMetrics.value = byDate.values.sortedByDescending { it.date }.take(HISTORY_DAYS)
+        _weeklyMetrics.value = HealthWeek.merge(days, _weeklyMetrics.value, HISTORY_DAYS)
     }
 
     private suspend fun saveToHistory(metrics: HealthMetrics) {
@@ -186,7 +206,10 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
     private fun observeWeeklyHistory() {
         viewModelScope.launch {
             healthRepository.getWeeklyHealthMetrics().collect { result ->
-                result.onSuccess { _weeklyMetrics.value = it }
+                result.onSuccess { week ->
+                    savedWeek = week
+                    if (!_useMockData.value) _weeklyMetrics.value = week
+                }
                     .onFailure { Log.w(TAG, "Weekly history unavailable: ${it.message}") }
             }
         }
@@ -198,6 +221,7 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
         if (_useMockData.value) {
             settings.edit().putBoolean(KEY_USE_MOCK, false).apply()
             _useMockData.value = false
+            _weeklyMetrics.value = savedWeek
         }
         _isAuthenticated.value = false
         _healthMetrics.value = null
