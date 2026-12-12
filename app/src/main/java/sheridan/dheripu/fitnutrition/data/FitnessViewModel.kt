@@ -55,6 +55,13 @@ data class StepsForecast(
     val predictedAverage: Int,
     val trendPerDay: Int
 )
+
+data class WorkoutSuggestion(
+    val sets: Int,
+    val reps: Int,
+    val minutes: Int,
+    val basedOn: Int,
+)
 class FitnessViewModel : ViewModel() {
     private val repository = FitnessRepository()
     private val workoutRepository = WorkoutRepository()
@@ -349,3 +356,24 @@ object CalorieEstimator {
     }
 }
 
+fun buildWorkoutSuggestion(
+    history: List<WorkoutItem>,
+    exercise: Exercise,
+    sessions: Int = 3
+): WorkoutSuggestion? {
+    val recent = history
+        .filter { it.exercise.id == exercise.id }
+        .sortedByDescending { it.completedAt }
+        .take(sessions)
+    if (recent.isEmpty()) return null
+
+    return WorkoutSuggestion(
+        sets = recent.map { it.sets }.avgRounded(),
+        reps = recent.map { it.reps }.avgRounded(),
+        minutes = recent.map { it.time }.avgRounded(),
+        basedOn = recent.size
+    )
+}
+
+private fun List<Int>.avgRounded(): Int =
+    if (isEmpty()) 0 else (sum().toDouble() / size).roundToInt()
