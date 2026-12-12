@@ -48,6 +48,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import sheridan.dheripu.fitnutrition.AuthManager
 import sheridan.dheripu.fitnutrition.data.FitnessViewModel
 import sheridan.dheripu.fitnutrition.data.RecommendationViewModel
+import sheridan.dheripu.fitnutrition.data.WorkoutSuggestion
+import sheridan.dheripu.fitnutrition.data.buildWorkoutSuggestion
 import sheridan.dheripu.fitnutrition.model.Exercise
 import sheridan.dheripu.fitnutrition.model.WorkoutItem
 import sheridan.dheripu.fitnutrition.ui.components.ScreenHeader
@@ -321,6 +323,7 @@ fun FitnessScreen(
     selectedExercise?.takeIf { displayInput }?.let { exercise ->
         LogExerciseDialog(
             exercise = exercise,
+            suggestion = buildWorkoutSuggestion(myWorkouts, exercise),
             onDismiss = {
                 displayInput = false
                 selectedExercise = null
@@ -378,12 +381,13 @@ fun FitnessScreen(
 @Composable
 private fun LogExerciseDialog(
     exercise: Exercise,
+    suggestion: WorkoutSuggestion?,
     onDismiss: () -> Unit,
     onConfirm: (sets: Int, reps: Int, minutes: Int) -> Unit
 ) {
-    var sets by rememberSaveable { mutableStateOf("") }
-    var reps by rememberSaveable { mutableStateOf("") }
-    var minutes by rememberSaveable { mutableStateOf("") }
+    var sets by rememberSaveable { mutableStateOf(suggestion?.sets?.takeIf { it > 0 }?.toString()?: "") }
+    var reps by rememberSaveable { mutableStateOf(suggestion?.reps?.takeIf { it > 0 }?.toString()?: "") }
+    var minutes by rememberSaveable { mutableStateOf(suggestion?.minutes?.takeIf { it > 0 }?.toString()?: "") }
     var showError by rememberSaveable { mutableStateOf(false) }
 
     val setsValue = sets.toIntOrNull() ?: 0
@@ -399,9 +403,17 @@ private fun LogExerciseDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    "Enter sets and reps, or a time for cardio. You do not need both.",
+                    "Enter sets, reps and time",
                     style = MaterialTheme.typography.bodySmall
                 )
+                if (suggestion != null) {
+                    Text(
+                        text = if (suggestion.basedOn == 1) "Suggested from your last session"
+                        else "Suggested from your last ${suggestion.basedOn} sessions",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     WholeNumberField(
                         value = sets,
