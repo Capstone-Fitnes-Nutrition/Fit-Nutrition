@@ -1,12 +1,16 @@
 package sheridan.dheripu.fitnutrition.data
 
+import android.content.Context
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import com.google.firebase.firestore.ListenerRegistration
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import sheridan.dheripu.fitnutrition.AuthManager
 import sheridan.dheripu.fitnutrition.model.Exercise
 import sheridan.dheripu.fitnutrition.model.WorkoutItem
@@ -17,6 +21,7 @@ import sheridan.dheripu.fitnutrition.repository.StepsRepository
 import sheridan.dheripu.fitnutrition.repository.WorkoutRepository
 import sheridan.dheripu.fitnutrition.repository.dateKey
 import java.util.Calendar
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.roundToInt
 
 data class StepsUiState(
@@ -84,6 +89,31 @@ class FitnessViewModel : ViewModel() {
         )
     }
 
+
+    private var experienceRepository: ExperienceRepository? = null
+    var experienceState by mutableStateOf<ExperienceUiState>(ExperienceUiState.Idle)
+
+    private val aiRepository = AiActivityRepository()
+    var aiState by mutableStateOf<AiUiState>(AiUiState.Idle)
+
+    fun predictExperience(context: Context) {
+        val entries = myWorkouts.value.map {
+            CompletedWorkout(dateMillis = it.completedAt, durationMinutes = it.time)
+        }
+        viewModelScope.launch(Dispatchers.Default) {
+            val state = try {
+                val repo = experienceRepository
+                    ?: ExperienceRepository(context).also { experienceRepository = it }
+                ExperienceUiState.Success(repo.predict(entries))
+            } catch (e: IllegalArgumentException) {
+                ExperienceUiState.Error(e.message ?: "Not enough workout data.")
+            } catch (e: Exception) {
+                android.util.Log.e("Experience", "Prediction failed", e)
+                ExperienceUiState.Error("Could not run the prediction.")
+            }
+            experienceState = state
+        }
+    }
 
     init {
         loadWorkouts()
@@ -189,8 +219,26 @@ class FitnessViewModel : ViewModel() {
         }
     }
 
+    fun analyzeActivity() {
+        if (aiState is AiUiState.Loading) return
+        aiState = AiUiState.Loading
+        viewModelScope.launch {
+            aiState = try {
+                AiUiState.Success(aiRepository.analyze(stepsState.entries))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: IllegalArgumentException) {
+                AiUiState.Error(e.message ?: "Not enough data.")
+            } catch (e: Exception) {
+                android.util.Log.e("AiAnalysis", "Gemini call failed", e)
+                AiUiState.Error("Could not run the AI analysis.")
+            }
+        }
+    }
+
     override fun onCleared() {
         profileListener?.remove()
+        experienceRepository?.close()
         super.onCleared()
     }
 }
