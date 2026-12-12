@@ -1,21 +1,30 @@
 package sheridan.dheripu.fitnutrition.model.health
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WatchBrandTest {
 
     @Test
-    fun everyWatchNamesItsAppAndHealthConnectInItsSteps() {
+    fun everyPathEndsAtHealthConnect() {
         WatchBrand.entries.forEach { brand ->
-            assertTrue(brand.name, brand.shareSteps.any { "Health Connect" in it })
-            assertTrue(brand.name, brand.shareSteps.first().contains(brand.companionApp))
+            assertTrue(brand.name, brand.menuPath.any { "Health Connect" in it })
         }
     }
 
     @Test
-    fun galaxyWatchPointsAtSamsungHealth() {
+    fun galaxyWatchGoesThroughSamsungHealthSettings() {
         assertEquals("Samsung Health", WatchBrand.GALAXY_WATCH.companionApp)
+        assertEquals(
+            "Settings → Health Connect → App permissions",
+            WatchBrand.GALAXY_WATCH.pathText
+        )
+    }
+
+    @Test
+    fun anotherWatchHasNoAppToOpen() {
+        assertNull(WatchBrand.OTHER.packageName)
     }
 }

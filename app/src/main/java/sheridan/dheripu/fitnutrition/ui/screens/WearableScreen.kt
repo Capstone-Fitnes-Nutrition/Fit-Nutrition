@@ -41,6 +41,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import sheridan.dheripu.fitnutrition.model.HealthMetrics
 import androidx.lifecycle.viewmodel.compose.viewModel
 import sheridan.dheripu.fitnutrition.data.HealthViewModel
+import sheridan.dheripu.fitnutrition.model.health.WatchBrand
 
 @Composable
 fun WearableScreen(padding: Modifier = Modifier) {
@@ -53,7 +54,6 @@ fun WearableScreen(padding: Modifier = Modifier) {
     var showProvider by rememberSaveable { mutableStateOf(false) }
     // set when a walkthrough sends the user to another app, so we check again on their return
     var awaitingReturn by rememberSaveable { mutableStateOf(false) }
-    val watchApp = remember { installedWatchApp(context) }
 
     fun showOutcome(outcome: ConnectOutcome) {
         failure = (outcome as? ConnectOutcome.Failed)?.reason
@@ -109,13 +109,10 @@ fun WearableScreen(padding: Modifier = Modifier) {
         }
     }
 
-    fun openForGuide(guide: WatchGuide) {
+    fun openForGuide(guide: WatchGuide, brand: WatchBrand) {
         awaitingReturn = true
-        when {
-            guide == WatchGuide.ALLOW_ACCESS -> openHealthConnectAccess(context)
-            watchApp != null -> context.startActivity(watchApp.second)
-            else -> openHealthConnect(context)
-        }
+        if (guide == WatchGuide.ALLOW_ACCESS) openHealthConnectAccess(context)
+        else openWatchApp(context, brand)
     }
 
     val onReturn by rememberUpdatedState {
@@ -159,7 +156,6 @@ fun WearableScreen(padding: Modifier = Modifier) {
                 isLoading = isLoading,
                 readFailed = errorMessage != null,
                 hasAccess = hasAccess,
-                watchAppLabel = watchApp?.let { "Open ${it.first}" } ?: "Open Health Connect",
                 sources = sources,
                 metrics = healthMetrics
             ),
@@ -175,7 +171,7 @@ fun WearableScreen(padding: Modifier = Modifier) {
                     showProvider = true
                 },
                 onOpenHealthConnect = { openHealthConnect(context) },
-                onGuideAction = { openForGuide(it) }
+                onGuideAction = { guide, brand -> openForGuide(guide, brand) }
             ),
             modifier = padding
         )
@@ -277,11 +273,12 @@ fun WearableScreen(padding: Modifier = Modifier) {
 }
 
 /** Health Connect's Play listing, for phones that don't have it yet. */
-private fun openHealthConnectListing(context: Context) {
-    val listing = Intent(
-        Intent.ACTION_VIEW,
-        Uri.parse("market://details?id=$HEALTH_CONNECT_PACKAGE")
-    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+private fun openHealthConnectListing(context: Context) =
+    openPlayListing(context, HEALTH_CONNECT_PACKAGE)
+
+private fun openPlayListing(context: Context, packageName: String) {
+    val listing = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$packageName"))
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     if (runCatching { context.startActivity(listing) }.isFailure) {
         Toast.makeText(context, "Google Play isn't available.", Toast.LENGTH_SHORT).show()
     }
@@ -289,21 +286,15 @@ private fun openHealthConnectListing(context: Context) {
 
 private const val HEALTH_CONNECT_PACKAGE = "com.google.android.apps.healthdata"
 
-/** Companion apps in the order the walkthrough prefers them; the simulated watch first. */
-private val WATCH_APPS = listOf(
-    "Demo Watch Sync" to "sheridan.dheripu.fitnutrition.demowearable",
-    "Google Health" to "com.fitbit.FitbitMobile",
-    "Pixel Watch" to "com.google.android.apps.wear.companion",
-    "Samsung Health" to "com.sec.android.app.shealth",
-    "Garmin Connect" to "com.garmin.android.apps.connectmobile",
-    "Oura" to "com.ouraring.oura"
-)
-
-/** The first watch app installed on this phone, with the intent that opens it. */
-private fun installedWatchApp(context: Context): Pair<String, Intent>? =
-    WATCH_APPS.firstNotNullOfOrNull { (name, pkg) ->
-        context.packageManager.getLaunchIntentForPackage(pkg)?.let { name to it }
-    }
+/**
+ * Opens the chosen watch's own app, where its Health Connect switch is. Not installed: its
+ * Play listing. No single app (another watch): Health Connect itself.
+ */
+private fun openWatchApp(context: Context, brand: WatchBrand) {
+    val pkg = brand.packageName ?: return openHealthConnect(context)
+    val launch = context.packageManager.getLaunchIntentForPackage(pkg)
+    if (launch != null) context.startActivity(launch) else openPlayListing(context, pkg)
+}
 
 /** Opens FitNutrition's own page in Health Connect, where Allow all is. */
 private fun openHealthConnectAccess(context: Context) {

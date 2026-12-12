@@ -44,6 +44,7 @@ import kotlinx.coroutines.flow.first
 import sheridan.dheripu.fitnutrition.model.HealthMetrics
 import sheridan.dheripu.fitnutrition.model.health.ConnectFailure
 import sheridan.dheripu.fitnutrition.model.health.ConnectOutcome
+import sheridan.dheripu.fitnutrition.model.health.WatchBrand
 import sheridan.dheripu.fitnutrition.model.health.ConnectOutcomes
 import sheridan.dheripu.fitnutrition.model.health.DemoScenario
 import sheridan.dheripu.fitnutrition.model.health.WatchSource
@@ -59,8 +60,6 @@ data class ConnectFlowData(
     val isLoading: Boolean,
     val readFailed: Boolean,
     val hasAccess: Boolean,
-    /** Button that opens the watch's app in the walkthrough, such as "Open Demo Watch Sync". */
-    val watchAppLabel: String,
     val sources: List<WatchSource>,
     val metrics: HealthMetrics?
 )
@@ -76,7 +75,7 @@ class ConnectFlowActions(
     val onViewProvider: () -> Unit,
     val onOpenHealthConnect: () -> Unit,
     /** Opens the other app for a walkthrough; the screen checks again when the user returns. */
-    val onGuideAction: (WatchGuide) -> Unit
+    val onGuideAction: (WatchGuide, WatchBrand) -> Unit
 )
 
 /**
@@ -124,12 +123,7 @@ fun ConnectWatchFlow(
                         val guide = guideFor(result)
                         WatchGuideStep(
                             guide = guide,
-                            actionLabel = if (guide == WatchGuide.ALLOW_ACCESS) {
-                                "Open Health Connect"
-                            } else {
-                                data.watchAppLabel
-                            },
-                            onAction = { actions.onGuideAction(guide) },
+                            onAction = { brand -> actions.onGuideAction(guide, brand) },
                             onCheckAgain = {
                                 actions.onRetry(
                                     result as? ConnectOutcome.Failed

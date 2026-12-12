@@ -53,41 +53,46 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import sheridan.dheripu.fitnutrition.R
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Surface
+import sheridan.dheripu.fitnutrition.model.health.WatchBrand
 
 /** Which walkthrough to show: getting a watch's app to share, or letting FitNutrition read. */
 enum class WatchGuide { SHARE_WATCH, ALLOW_ACCESS }
 
 /**
- * One step: a real screenshot of the screen the user will land on, and where on it to tap.
- * Targets are fractions of the screenshot, so they hold at any size.
+ * One step and where on it to tap. [image] is a real screenshot of Health Connect; null means
+ * the watch's own app, drawn from [WatchBrand.menuPath] because every brand's app differs.
+ * Targets are fractions of the picture, so they hold at any size.
  */
 private data class GuideStep(
-    @DrawableRes val image: Int,
+    @DrawableRes val image: Int?,
     val title: String,
     val body: String,
-    val targets: List<Rect>
+    val targets: List<Rect>,
+    val ratio: Float = SCREENSHOT_RATIO
 )
 
-private fun stepsFor(guide: WatchGuide): List<GuideStep> = when (guide) {
+private fun stepsFor(guide: WatchGuide, brand: WatchBrand): List<GuideStep> = when (guide) {
     WatchGuide.SHARE_WATCH -> listOf(
         GuideStep(
-            R.drawable.guide_watch_app,
-            "Open your watch's app",
-            "Your watch syncs to its own app first. Here that's Demo Watch Sync, our " +
-                "simulated watch: tap Pair watch and sync.",
-            listOf(Rect(0.06f, 0.247f, 0.94f, 0.297f))
+            null,
+            "Open ${brand.companionApp}",
+            "Your watch syncs to its own app first. In that app, go to ${brand.pathText}.",
+            pathTargets(brand.menuPath.size),
+            ratio = MENU_RATIO
         ),
         GuideStep(
-            R.drawable.guide_watch_allow,
+            R.drawable.guide_hc_allow,
             "Let it share with Health Connect",
-            "Health Connect asks what the watch's app may save. Turn on Allow all, then Allow.",
-            listOf(Rect(0.06f, 0.514f, 0.94f, 0.594f), Rect(0.754f, 0.917f, 0.923f, 0.956f))
-        ),
-        GuideStep(
-            R.drawable.guide_watch_synced,
-            "Wait for the sync, then come back",
-            "When it says it synced, come back here. We check for your watch automatically.",
-            listOf(Rect(0.05f, 0.195f, 0.95f, 0.32f))
+            "Health Connect asks what ${brand.companionApp} may save. Turn on Allow all, " +
+                "then tap Allow. Come back here and we check for your watch automatically.",
+            listOf(Rect(0.058f, 0.075f, 0.942f, 0.232f), Rect(0.758f, 0.861f, 0.922f, 0.934f)),
+            ratio = 900f / 1042f
         )
     )
     WatchGuide.ALLOW_ACCESS -> listOf(
@@ -96,23 +101,31 @@ private fun stepsFor(guide: WatchGuide): List<GuideStep> = when (guide) {
             "Turn on Allow all",
             "We open FitNutrition's page in Health Connect. Turn on Allow all, then come " +
                 "back. We check again automatically.",
-            listOf(Rect(0.06f, 0.403f, 0.94f, 0.484f))
+            listOf(Rect(0.06f, 0.403f, 0.94f, 0.484f)),
+            ratio = 445f / 1000f
         )
     )
 }
 
+/** One target per menu row, in the same places [MenuPathScreen] draws the rows. */
+private fun pathTargets(count: Int): List<Rect> = List(count) { row ->
+    val top = PATH_FIRST_ROW + row * PATH_ROW_STEP
+    Rect(0.06f, top, 0.94f, top + PATH_ROW_HEIGHT)
+}
+
 /**
- * A walkthrough with screenshots of the other app and a spotlight on each place to tap.
- * [actionLabel] opens that app; [onCheckAgain] is for when the user already did it.
+ * A walkthrough with pictures of the other app and a spotlight on each place to tap.
+ * [onAction] opens that app for the chosen watch; [onCheckAgain] is for when the user already
+ * did it.
  */
 @Composable
 internal fun WatchGuideStep(
     guide: WatchGuide,
-    actionLabel: String,
-    onAction: () -> Unit,
+    onAction: (WatchBrand) -> Unit,
     onCheckAgain: () -> Unit
 ) {
-    val steps = stepsFor(guide)
+    var brand by rememberSaveable { mutableStateOf(WatchBrand.FITBIT) }
+    val steps = stepsFor(guide, brand)
     var index by rememberSaveable(guide) { mutableIntStateOf(0) }
     val step = steps[index.coerceIn(steps.indices)]
 
@@ -121,6 +134,7 @@ internal fun WatchGuideStep(
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.primary
     )
+    if (guide == WatchGuide.SHARE_WATCH) BrandPicker(brand) { brand = it }
     AnimatedContent(
         targetState = step,
         transitionSpec = { fadeIn() togetherWith fadeOut() },
@@ -138,14 +152,74 @@ internal fun WatchGuideStep(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Spotlight(shown.image, shown.targets, Modifier.height(330.dp))
+                Spotlight(shown.targets, shown.ratio, Modifier.height(330.dp)) {
+                    if (shown.image != null) {
+                        Image(
+                            painterResource(shown.image),
+                            contentDescription = null,
+                            contentScale = ContentScale.FillBounds,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        MenuPathScreen(brand)
+                    }
+                }
             }
         }
     }
     if (steps.size > 1) StepNav(index, steps.size) { index = it }
-    PrimaryAction(actionLabel, onAction)
+    PrimaryAction(actionLabel(guide, brand)) { onAction(brand) }
     SecondaryAction("I've done it, check again", onCheckAgain)
-    if (guide == WatchGuide.SHARE_WATCH) OtherWatchHelp()
+}
+
+private fun actionLabel(guide: WatchGuide, brand: WatchBrand): String = when {
+    guide == WatchGuide.ALLOW_ACCESS || brand.packageName == null -> "Open Health Connect"
+    else -> "Open ${brand.companionApp}"
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BrandPicker(selected: WatchBrand, onSelect: (WatchBrand) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        WatchBrand.entries.forEach { option ->
+            FilterChip(
+                selected = option == selected,
+                onClick = { onSelect(option) },
+                label = { Text(option.displayName) }
+            )
+        }
+    }
+}
+
+/** A plain drawing of the watch app's menu: its name on top, one row per tap. */
+@Composable
+private fun MenuPathScreen(brand: WatchBrand) {
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
+        Text(
+            brand.companionApp,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.fillMaxWidth(0.88f).align(Alignment.TopCenter)
+                .padding(top = 28.dp)
+        )
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            brand.menuPath.forEachIndexed { row, label ->
+                val top = maxHeight * (PATH_FIRST_ROW + row * PATH_ROW_STEP)
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier
+                        .padding(start = maxWidth * 0.06f, top = top)
+                        .width(maxWidth * 0.88f)
+                        .height(maxHeight * PATH_ROW_HEIGHT)
+                ) {
+                    Box(Modifier.padding(horizontal = 12.dp), Alignment.CenterStart) {
+                        Text(label, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -169,22 +243,17 @@ private fun StepNav(index: Int, count: Int, onIndex: (Int) -> Unit) {
     }
 }
 
-/** The brand list, tucked away for anyone whose watch isn't the one shown. */
-@Composable
-private fun OtherWatchHelp() {
-    var open by rememberSaveable { mutableStateOf(false) }
-    TextButton(onClick = { open = !open }, modifier = Modifier.fillMaxWidth()) {
-        Text(if (open) "Hide other watches" else "Using a different watch?")
-    }
-    if (open) WatchHelp()
-}
-
 /**
- * The screenshot in a phone frame, dimmed except for the place to tap, with a ring and a
+ * The picture in a phone frame, dimmed except for the place to tap, with a ring and a
  * tapping dot. With two targets it taps them in turn.
  */
 @Composable
-private fun Spotlight(@DrawableRes image: Int, targets: List<Rect>, modifier: Modifier) {
+private fun Spotlight(
+    targets: List<Rect>,
+    ratio: Float,
+    modifier: Modifier,
+    picture: @Composable () -> Unit
+) {
     val clock = rememberInfiniteTransition(label = "spotlight")
     val time by clock.animateFloat(
         initialValue = 0f,
@@ -199,17 +268,12 @@ private fun Spotlight(@DrawableRes image: Int, targets: List<Rect>, modifier: Mo
     val frame = MaterialTheme.colorScheme.onSurface
     Box(
         modifier
-            .aspectRatio(SCREENSHOT_RATIO)
+            .aspectRatio(ratio)
             .border(6.dp, frame, RoundedCornerShape(30.dp))
             .padding(6.dp)
             .clip(RoundedCornerShape(24.dp))
     ) {
-        Image(
-            painterResource(image),
-            contentDescription = null,
-            contentScale = ContentScale.FillBounds,
-            modifier = Modifier.fillMaxSize()
-        )
+        picture()
         Canvas(
             Modifier.fillMaxSize()
                 .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
@@ -247,3 +311,7 @@ private fun Spotlight(@DrawableRes image: Int, targets: List<Rect>, modifier: Mo
 
 private const val TAP_MILLIS = 1_600
 private const val SCREENSHOT_RATIO = 1080f / 2400f
+private const val MENU_RATIO = 0.62f
+private const val PATH_FIRST_ROW = 0.2f
+private const val PATH_ROW_STEP = 0.13f
+private const val PATH_ROW_HEIGHT = 0.08f

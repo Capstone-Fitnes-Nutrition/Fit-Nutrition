@@ -6,8 +6,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -20,7 +18,6 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.GetApp
 import androidx.compose.material.icons.filled.SyncProblem
 import androidx.compose.material.icons.filled.WatchOff
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -44,7 +41,6 @@ import sheridan.dheripu.fitnutrition.model.HealthMetrics
 import sheridan.dheripu.fitnutrition.model.health.ConnectFailure
 import sheridan.dheripu.fitnutrition.model.health.ConnectOutcome
 import sheridan.dheripu.fitnutrition.model.health.SourceDeviceKind
-import sheridan.dheripu.fitnutrition.model.health.WatchBrand
 import sheridan.dheripu.fitnutrition.ui.screens.HealthText
 
 /** The words and buttons for each way a connection can fail. */
@@ -119,33 +115,6 @@ internal fun FailedResult(
     }
     TextButton(onClick = actions.onClose, modifier = Modifier.fillMaxWidth()) {
         Text(copy.dismiss)
-    }
-}
-
-/** Pick a watch, see the three steps that make its app share with Health Connect. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun WatchHelp() {
-    var brand by rememberSaveable { mutableStateOf(WatchBrand.FITBIT) }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        WatchBrand.entries.forEach { option ->
-            FilterChip(
-                selected = option == brand,
-                onClick = { brand = option },
-                label = { Text(option.displayName) }
-            )
-        }
-    }
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            brand.shareSteps.forEachIndexed { index, step ->
-                Text("${index + 1}. $step", style = MaterialTheme.typography.bodyLarge)
-            }
-        }
     }
 }
 
