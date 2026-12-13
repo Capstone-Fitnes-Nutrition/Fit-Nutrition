@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import androidx.health.connect.client.HealthConnectClient
+import androidx.health.connect.client.records.metadata.Device
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -22,6 +23,8 @@ import java.time.format.DateTimeParseException
  *       --es date 2026-12-11 --ei steps 9000 --ei heartRate 62 --ei sleepMinutes 420
  *
  * `--ez clear true` removes the day instead, and `--ez week true` writes the sample week.
+ * FitNutrition's dev panel sends `scenarioWeek` with one int array per field (oldest first,
+ * ending today) plus `manufacturer` and `model`, and `clearWeek` to remove the last week.
  */
 class SetDayReceiver : BroadcastReceiver() {
 
@@ -50,7 +53,16 @@ class SetDayReceiver : BroadcastReceiver() {
         if (!granted.containsAll(HealthConnectWriter.PERMISSIONS)) {
             return FAILED to "Open Demo Watch Sync and tap Pair watch and sync once first."
         }
-        val writer = HealthConnectWriter(client)
+        val writer = HealthConnectWriter(client, device = deviceFrom(intent))
+        if (intent.getBooleanExtra("clearWeek", false)) {
+            writer.clear(LocalDate.now())
+            return OK to "Cleared the demo week."
+        }
+        if (intent.getBooleanExtra("scenarioWeek", false)) {
+            val days = weekFrom(intent) ?: return FAILED to "The week's arrays don't match."
+            writer.writeWeek(days)
+            return OK to "Wrote the week."
+        }
         if (intent.getBooleanExtra("week", false)) {
             writer.sync(LocalDate.now())
             return OK to "Wrote the sample week."
@@ -74,6 +86,30 @@ class SetDayReceiver : BroadcastReceiver() {
             )
         )
         return OK to "Wrote $date."
+    }
+
+    private fun deviceFrom(intent: Intent): Device = Device(
+        type = Device.TYPE_WATCH,
+        manufacturer = intent.getStringExtra("manufacturer"),
+        model = intent.getStringExtra("model") ?: HealthConnectWriter.DEVICE_NAME
+    )
+
+    private fun weekFrom(intent: Intent): List<DemoDay>? {
+        val steps = intent.getIntArrayExtra("steps") ?: return null
+        val sleep = intent.getIntArrayExtra("sleepMinutes") ?: return null
+        val heart = intent.getIntArrayExtra("heartRate") ?: return null
+        val active = intent.getIntArrayExtra("activeMinutes") ?: return null
+        if (setOf(steps.size, sleep.size, heart.size, active.size).size != 1) return null
+        val today = LocalDate.now()
+        return steps.indices.map { index ->
+            DemoDay(
+                date = today.minusDays((steps.size - 1 - index).toLong()),
+                steps = steps[index],
+                sleepMinutes = sleep[index],
+                restingHeartRate = heart[index],
+                exerciseMinutes = active[index]
+            )
+        }
     }
 
     private companion object {

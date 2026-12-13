@@ -29,17 +29,23 @@ import kotlin.reflect.KClass
  */
 class HealthConnectWriter(
     private val client: HealthConnectClient,
-    private val zone: ZoneId = ZoneId.systemDefault()
-) {
-
+    private val zone: ZoneId = ZoneId.systemDefault(),
     // FitNutrition shows this name as the watch the data came from.
-    private val device = Device(type = Device.TYPE_WATCH, model = DEVICE_NAME)
+    private val device: Device = Device(type = Device.TYPE_WATCH, model = DEVICE_NAME)
+) {
 
     suspend fun sync(today: LocalDate, now: Instant = Instant.now()): List<DemoDay> {
         clear(today)
         val week = DemoWeek.endingOn(today)
         client.insertRecords(week.flatMap { recordsFor(it, now) })
         return week
+    }
+
+    /** Replaces the last week with [days] (oldest first, ending today), for the dev panel. */
+    suspend fun writeWeek(days: List<DemoDay>, now: Instant = Instant.now()) {
+        val today = days.lastOrNull()?.date ?: return
+        clear(today)
+        client.insertRecords(days.flatMap { recordsFor(it, now) })
     }
 
     /** Replaces one day, for the demo panel. Only this app's records for that day go. */
