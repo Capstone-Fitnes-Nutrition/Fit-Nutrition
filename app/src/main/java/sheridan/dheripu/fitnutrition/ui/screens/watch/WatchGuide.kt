@@ -218,11 +218,8 @@ internal fun Walkthrough(
     deniedBefore: Boolean,
     actions: WalkthroughActions
 ) {
-    Text(
-        "STEP ${step.ordinal + 1} OF ${WalkthroughStep.entries.size}",
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.primary
-    )
+    // Back, progress and Skip sit on top so they stay on screen next to the pictures
+    StepNav(step, actions)
     if (step == WalkthroughStep.WATCH_APP) BrandPicker(brand, actions.onBrand)
     AnimatedContent(
         targetState = step,
@@ -249,7 +246,6 @@ internal fun Walkthrough(
         }
     }
     PrimaryAction(actionLabel(step, brand), actions.onAction)
-    StepNav(step, actions)
 }
 
 private fun actionLabel(step: WalkthroughStep, brand: WatchBrand): String = when {
@@ -306,7 +302,7 @@ private fun FramePlayer(frames: List<GuideFrame>) {
     ) {
         // keyed so the spotlight starts on the first target of each new screenshot
         key(index) {
-            Spotlight(frame.targets, SCREENSHOT_RATIO, Modifier.height(420.dp)) {
+            Spotlight(frame.targets, SCREENSHOT_RATIO, Modifier.height(250.dp)) {
                 Image(
                     painterResource(frame.image),
                     contentDescription = null,
@@ -330,18 +326,27 @@ private fun StepNav(step: WalkthroughStep, actions: WalkthroughActions) {
     val index = step.ordinal
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         TextButton(onClick = actions.onBack) { Text("Back") }
-        Row(
+        Column(
             Modifier.weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            repeat(WalkthroughStep.entries.size) { dot ->
-                Box(
-                    Modifier.size(if (dot == index) 10.dp else 8.dp).clip(CircleShape).background(
-                        if (dot <= index) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.outlineVariant
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                repeat(WalkthroughStep.entries.size) { dot ->
+                    Box(
+                        Modifier.size(if (dot == index) 10.dp else 8.dp).clip(CircleShape)
+                            .background(
+                                if (dot <= index) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.outlineVariant
+                            )
                     )
-                )
+                }
             }
+            Text(
+                "Step ${index + 1} of ${WalkthroughStep.entries.size}",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
         }
         // step 3 moves on by itself, so there is nothing left to skip
         TextButton(onClick = actions.onSkip, enabled = step != WalkthroughStep.CHECKING) {
