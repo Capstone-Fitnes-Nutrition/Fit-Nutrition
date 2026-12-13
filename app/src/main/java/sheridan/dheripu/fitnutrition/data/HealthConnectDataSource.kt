@@ -19,10 +19,14 @@ import androidx.health.connect.client.time.TimeRangeFilter
 import kotlinx.coroutines.CancellationException
 import sheridan.dheripu.fitnutrition.model.HealthMetrics
 import sheridan.dheripu.fitnutrition.model.health.ActivityLevel
+import sheridan.dheripu.fitnutrition.model.health.DeviceOverview
+import sheridan.dheripu.fitnutrition.model.health.DeviceReading
+import sheridan.dheripu.fitnutrition.model.health.TrackedMetric
 import sheridan.dheripu.fitnutrition.model.health.SourceDeviceKind
 import sheridan.dheripu.fitnutrition.model.health.WatchSource
 import sheridan.dheripu.fitnutrition.model.health.WatchSources
 import kotlin.reflect.KClass
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -102,31 +106,72 @@ class HealthConnectDataSource(
         val client = client ?: return emptyList()
         if (!isConnected()) return emptyList()
         val range = TimeRangeFilter.between(day.atStartOfDay(), day.plusDays(1).atStartOfDay())
-        val found = SOURCE_TYPES.flatMap { type -> readSources(client, type, range) }
-        return WatchSources.merge(found)
+        return WatchSources.merge(readReadings(client, range).map { it.source })
     }
 
-    private suspend fun readSources(
+    // Devices from the last [days] days, so a watch that sent nothing today still shows,
+    // plus which apps Health Connect counted in each of today's totals.
+    override suspend fun deviceOverview(days: Int): DeviceOverview {
+        val client = client ?: return DeviceOverview.EMPTY
+        if (!isConnected()) return DeviceOverview.EMPTY
+        val today = LocalDate.now(zone)
+        val since = today.minusDays((days - 1).toLong()).atStartOfDay()
+        val readings = readReadings(client, TimeRangeFilter.after(since))
+        val todayStart = today.atStartOfDay(zone).toInstant().toEpochMilli()
+        val todayRange = TimeRangeFilter.between(today.atStartOfDay(), today.plusDays(1).atStartOfDay())
+        return DeviceOverview.build(readings, todayStart, countedApps(client, todayRange))
+    }
+
+    private suspend fun readReadings(
         client: HealthConnectClient,
-        type: KClass<out Record>,
         range: TimeRangeFilter
-    ): List<WatchSource> = try {
-        client.readRecords(ReadRecordsRequest(type, range)).records.map { record ->
-            val device = record.metadata.device
-            val origin = record.metadata.dataOrigin.packageName
-            WatchSource(
-                packageName = origin,
-                appName = WatchSources.appName(origin),
-                deviceName = WatchSources.deviceName(device?.manufacturer, device?.model),
-                deviceKind = kindOf(device)
-            )
+    ): List<DeviceReading> = SOURCE_TYPES.flatMap { (type, metric) ->
+        try {
+            client.readRecords(ReadRecordsRequest(type, range)).records.map { record ->
+                DeviceReading(sourceOf(record), metric, endOf(record).toEpochMilli())
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            // a missing permission for one type shouldn't hide the others
+            Log.w(TAG, "Could not read sources for ${type.simpleName}: ${error.message}")
+            emptyList()
         }
-    } catch (cancelled: CancellationException) {
-        throw cancelled
-    } catch (error: Exception) {
-        // a missing permission for one type shouldn't hide the others
-        Log.w(TAG, "Could not read sources for ${type.simpleName}: ${error.message}")
-        emptyList()
+    }
+
+    // Health Connect drops the lower-priority app when two record the same thing; the apps it
+    // kept are the aggregate's data origins.
+    private suspend fun countedApps(
+        client: HealthConnectClient,
+        range: TimeRangeFilter
+    ): Map<TrackedMetric, Set<String>> = COUNTED_BY.mapNotNull { (metric, aggregate) ->
+        try {
+            val result = client.aggregate(AggregateRequest(setOf(aggregate), range))
+            metric to result.dataOrigins.map { it.packageName }.toSet()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Log.w(TAG, "Could not read counted apps for $metric: ${error.message}")
+            null
+        }
+    }.toMap()
+
+    private fun sourceOf(record: Record): WatchSource {
+        val device = record.metadata.device
+        val origin = record.metadata.dataOrigin.packageName
+        return WatchSource(
+            packageName = origin,
+            appName = WatchSources.appName(origin),
+            deviceName = WatchSources.deviceName(device?.manufacturer, device?.model),
+            deviceKind = kindOf(device)
+        )
+    }
+
+    private fun endOf(record: Record): Instant = when (record) {
+        is StepsRecord -> record.endTime
+        is SleepSessionRecord -> record.endTime
+        is RestingHeartRateRecord -> record.time
+        else -> Instant.EPOCH
     }
 
     private fun kindOf(device: Device?): SourceDeviceKind = when (device?.type) {
@@ -193,10 +238,16 @@ class HealthConnectDataSource(
                 "on sample data."
         const val NOT_PERMITTED = "Grant Health Connect access to read your daily metrics."
 
-        private val SOURCE_TYPES = listOf(
-            StepsRecord::class,
-            RestingHeartRateRecord::class,
-            SleepSessionRecord::class
+        private val SOURCE_TYPES: List<Pair<KClass<out Record>, TrackedMetric>> = listOf(
+            StepsRecord::class to TrackedMetric.STEPS,
+            RestingHeartRateRecord::class to TrackedMetric.RESTING_HEART_RATE,
+            SleepSessionRecord::class to TrackedMetric.SLEEP
+        )
+
+        private val COUNTED_BY = listOf(
+            TrackedMetric.STEPS to StepsRecord.COUNT_TOTAL,
+            TrackedMetric.RESTING_HEART_RATE to RestingHeartRateRecord.BPM_AVG,
+            TrackedMetric.SLEEP to SleepSessionRecord.SLEEP_DURATION_TOTAL
         )
 
         private val AGGREGATES = setOf(

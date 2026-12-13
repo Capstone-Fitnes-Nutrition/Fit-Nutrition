@@ -60,7 +60,11 @@ class SetDayReceiver : BroadcastReceiver() {
         }
         if (intent.getBooleanExtra("scenarioWeek", false)) {
             val days = weekFrom(intent) ?: return FAILED to "The week's arrays don't match."
-            writer.writeWeek(days)
+            writer.writeWeek(
+                days,
+                append = intent.getBooleanExtra("append", false),
+                dayRecords = intent.getBooleanExtra("dayRecords", true)
+            )
             return OK to "Wrote the week."
         }
         if (intent.getBooleanExtra("week", false)) {
@@ -89,7 +93,8 @@ class SetDayReceiver : BroadcastReceiver() {
     }
 
     private fun deviceFrom(intent: Intent): Device = Device(
-        type = Device.TYPE_WATCH,
+        type = if (intent.getStringExtra("deviceType") == "ring") Device.TYPE_RING
+        else Device.TYPE_WATCH,
         manufacturer = intent.getStringExtra("manufacturer"),
         model = intent.getStringExtra("model") ?: HealthConnectWriter.DEVICE_NAME
     )

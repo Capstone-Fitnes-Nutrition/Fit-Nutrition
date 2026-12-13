@@ -9,6 +9,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 import sheridan.dheripu.fitnutrition.model.HealthMetrics
 import sheridan.dheripu.fitnutrition.model.health.DEMO_WATCH_PACKAGE
 import sheridan.dheripu.fitnutrition.model.health.SimulatedWatch
+import sheridan.dheripu.fitnutrition.model.health.SourceDeviceKind
+import sheridan.dheripu.fitnutrition.model.health.TrackedMetric
 import kotlin.coroutines.resume
 
 /**
@@ -18,17 +20,31 @@ import kotlin.coroutines.resume
  */
 class DemoWatchBridge(private val context: Context) {
 
-    /** Writes [week] (newest first) under [watch]'s device name. */
-    suspend fun writeWeek(week: List<HealthMetrics>, watch: SimulatedWatch): Result<String> {
+    /**
+     * Writes [week] (newest first) under [watch]'s device name, only the [metrics] that device
+     * sends. [append] keeps what is already there, for a second device on top of the first.
+     */
+    suspend fun writeWeek(
+        week: List<HealthMetrics>,
+        watch: SimulatedWatch,
+        metrics: Set<TrackedMetric>,
+        append: Boolean
+    ): Result<String> {
         val oldestFirst = week.reversed()
+        fun sent(metric: TrackedMetric, value: (HealthMetrics) -> Int) =
+            oldestFirst.map { if (metric in metrics) value(it) else 0 }.toIntArray()
         val intent = baseIntent()
             .putExtra("scenarioWeek", true)
-            .putExtra("steps", oldestFirst.map { it.steps }.toIntArray())
-            .putExtra("sleepMinutes", oldestFirst.map { it.sleepMinutes }.toIntArray())
-            .putExtra("heartRate", oldestFirst.map { it.heartRate }.toIntArray())
-            .putExtra("activeMinutes", oldestFirst.map { it.activeMinutes }.toIntArray())
+            .putExtra("append", append)
+            // steps go with the daytime records: distance, exercise and calories
+            .putExtra("dayRecords", TrackedMetric.STEPS in metrics)
+            .putExtra("steps", sent(TrackedMetric.STEPS) { it.steps })
+            .putExtra("sleepMinutes", sent(TrackedMetric.SLEEP) { it.sleepMinutes })
+            .putExtra("heartRate", sent(TrackedMetric.RESTING_HEART_RATE) { it.heartRate })
+            .putExtra("activeMinutes", sent(TrackedMetric.STEPS) { it.activeMinutes })
             .putExtra("manufacturer", watch.manufacturer)
             .putExtra("model", watch.model)
+            .putExtra("deviceType", if (watch.kind == SourceDeviceKind.RING) "ring" else "watch")
         return send(intent)
     }
 

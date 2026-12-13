@@ -4,10 +4,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import sheridan.dheripu.fitnutrition.model.HealthMetrics
 import sheridan.dheripu.fitnutrition.model.health.DevPanelState
+import sheridan.dheripu.fitnutrition.model.health.DeviceOverview
+import sheridan.dheripu.fitnutrition.model.health.DeviceReading
+import sheridan.dheripu.fitnutrition.model.health.TrackedMetric
 import sheridan.dheripu.fitnutrition.model.health.MockHealthData
 import sheridan.dheripu.fitnutrition.model.health.WatchSource
+import sheridan.dheripu.fitnutrition.model.health.WatchSources
 import sheridan.dheripu.fitnutrition.repository.MockHealthOverrideStore
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeParseException
 import java.time.temporal.ChronoUnit
@@ -60,8 +65,33 @@ class MockHealthDataSource(
     // source is labelled as sample data, so the screen never passes it off as a real watch.
     override suspend fun sourcesFor(date: String): List<WatchSource> {
         val day = fetchDay(date).getOrNull() ?: return emptyList()
-        val empty = day.steps == 0 && day.heartRate == 0 && day.sleepMinutes == 0
-        return if (empty) emptyList() else listOf(devPanel().watch.sampleSource())
+        return WatchSources.merge(readingsFor(day, 0L).map { it.source })
+    }
+
+    // Each day's numbers become readings from whichever simulated device the dev panel says
+    // sends them, timed at noon, or now for today.
+    override suspend fun deviceOverview(days: Int): DeviceOverview {
+        val today = LocalDate.now(zone)
+        val readings = fetchRecentDays(days).flatMap { day ->
+            val date = runCatching { LocalDate.parse(day.date) }.getOrNull() ?: return@flatMap emptyList()
+            val at = if (date == today) System.currentTimeMillis()
+            else date.atTime(LocalTime.NOON).atZone(zone).toInstant().toEpochMilli()
+            readingsFor(day, at)
+        }
+        val todayStart = today.atStartOfDay(zone).toInstant().toEpochMilli()
+        return DeviceOverview.build(readings, todayStart)
+    }
+
+    private fun readingsFor(day: HealthMetrics, at: Long): List<DeviceReading> {
+        val panel = devPanel()
+        val sent = mapOf(
+            TrackedMetric.STEPS to (day.steps > 0),
+            TrackedMetric.RESTING_HEART_RATE to (day.heartRate > 0),
+            TrackedMetric.SLEEP to (day.sleepMinutes > 0)
+        )
+        return sent.filterValues { it }.keys.map { metric ->
+            DeviceReading(panel.deviceFor(metric).sampleSource(), metric, at)
+        }
     }
 
     override fun disconnect() = Unit

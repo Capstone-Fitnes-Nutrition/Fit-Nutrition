@@ -41,11 +41,20 @@ class HealthConnectWriter(
         return week
     }
 
-    /** Replaces the last week with [days] (oldest first, ending today), for the dev panel. */
-    suspend fun writeWeek(days: List<DemoDay>, now: Instant = Instant.now()) {
+    /**
+     * Replaces the last week with [days] (oldest first, ending today), for the dev panel.
+     * [append] keeps what is there, for a second device; [dayRecords] false leaves out
+     * calories, distance and exercise, for a device worn only at night.
+     */
+    suspend fun writeWeek(
+        days: List<DemoDay>,
+        now: Instant = Instant.now(),
+        append: Boolean = false,
+        dayRecords: Boolean = true
+    ) {
         val today = days.lastOrNull()?.date ?: return
-        clear(today)
-        client.insertRecords(days.flatMap { recordsFor(it, now) })
+        if (!append) clear(today)
+        client.insertRecords(days.flatMap { recordsFor(it, now, dayRecords) })
     }
 
     /** Replaces one day, for the demo panel. Only this app's records for that day go. */
@@ -75,7 +84,7 @@ class HealthConnectWriter(
      * the future. Sleep sits in the early hours so that it counts toward its own calendar day,
      * which is how FitNutrition groups it.
      */
-    private fun recordsFor(day: DemoDay, now: Instant): List<Record> {
+    private fun recordsFor(day: DemoDay, now: Instant, dayRecords: Boolean = true): List<Record> {
         val midnight = day.date.atStartOfDay(zone).toInstant()
         val endOfDay = day.date.plusDays(1).atStartOfDay(zone).toInstant()
         val latest = minOf(now.minusSeconds(60), endOfDay)
@@ -96,6 +105,7 @@ class HealthConnectWriter(
                     )
                 )
             }
+            if (!dayRecords) return@buildList
             if (dayEnd > dayStart && day.steps >= STEP_BLOCKS) {
                 addAll(steps(day, dayStart, dayEnd))
                 add(distance(day, dayStart, dayEnd))

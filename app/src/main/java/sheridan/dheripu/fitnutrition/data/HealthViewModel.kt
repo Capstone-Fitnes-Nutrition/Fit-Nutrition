@@ -16,6 +16,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import sheridan.dheripu.fitnutrition.model.health.DevPanelState
+import sheridan.dheripu.fitnutrition.model.health.DeviceOverview
 import sheridan.dheripu.fitnutrition.model.health.ForcedOutcome
 import sheridan.dheripu.fitnutrition.model.health.HealthScenario
 import sheridan.dheripu.fitnutrition.model.health.SimulatedWatch
@@ -96,6 +97,11 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
     /** Apps and devices that wrote today's records, watches first. */
     val sources: StateFlow<List<WatchSource>> = _sources.asStateFlow()
 
+    private val _devices = MutableStateFlow(DeviceOverview.EMPTY)
+
+    /** Every device with data this week, and where each of today's numbers comes from. */
+    val devices: StateFlow<DeviceOverview> = _devices.asStateFlow()
+
     /** BR4 and BR5 alerts, updated whenever the metrics change. */
     val alerts: StateFlow<List<HealthAlert>> =
         combine(_healthMetrics, _weeklyMetrics) { today, week ->
@@ -126,6 +132,7 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
         // the week and alerts follow the same source as Today
         _weeklyMetrics.value = if (enabled) emptyList() else savedWeek
         _sources.value = emptyList()
+        _devices.value = DeviceOverview.EMPTY
         _errorMessage.value = null
         checkAuthentication()
     }
@@ -180,7 +187,10 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
                 return@launch
             }
             // sources before the spinner stops, so the connect flow can judge the result
-            if (result.isSuccess) _sources.value = source.sourcesFor(today())
+            if (result.isSuccess) {
+                _sources.value = source.sourcesFor(today())
+                _devices.value = source.deviceOverview(HISTORY_DAYS)
+            }
             // stop the spinner as soon as we have numbers, don't wait for the save
             _isLoading.value = false
             result
@@ -247,12 +257,23 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
         _isAuthenticated.value = false
         _healthMetrics.value = null
         _sources.value = emptyList()
+        _devices.value = DeviceOverview.EMPTY
         _errorMessage.value = null
     }
 
     /** Which watch the simulated records claim to be from. */
     fun setSimulatedWatch(watch: SimulatedWatch) {
         updateDevPanel(_devPanel.value.copy(watch = watch))
+        if (_useMockData.value) {
+            refreshIfConnected()
+        } else {
+            writeScenarioToHealthConnect()
+        }
+    }
+
+    /** A second simulated device that takes over sleep and heart rate, or none. */
+    fun setSecondDevice(device: SimulatedWatch?) {
+        updateDevPanel(_devPanel.value.copy(secondDevice = device))
         if (_useMockData.value) {
             refreshIfConnected()
         } else {
@@ -327,10 +348,16 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             _devMessage.value = "Writing ${panel.scenario.title} through Demo Watch Sync…"
             val week = panel.scenario.week(LocalDate.now(ZoneId.systemDefault()))
-            demoWatch.writeWeek(week, panel.watch)
+            demoWatch.writeWeek(week, panel.watch, panel.watchMetrics, append = false)
+                .mapCatching { written ->
+                    val second = panel.secondDevice ?: return@mapCatching written
+                    demoWatch.writeWeek(week, second, panel.secondDeviceMetrics, append = true)
+                        .getOrThrow()
+                }
                 .onSuccess {
-                    _devMessage.value = "${panel.scenario.title} is in Health Connect " +
-                        "as ${panel.watch.label}."
+                    val devices = listOfNotNull(panel.watch, panel.secondDevice)
+                        .joinToString(" and ") { it.label }
+                    _devMessage.value = "${panel.scenario.title} is in Health Connect from $devices."
                     refreshIfConnected()
                 }
                 .onFailure { _devMessage.value = "Couldn't write the week: ${it.message}" }
@@ -346,6 +373,7 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
         settings.edit()
             .putString(KEY_WATCH, state.watch.name)
             .putString(KEY_SCENARIO, state.scenario.name)
+            .putString(KEY_SECOND_DEVICE, state.secondDevice?.name)
             .apply()
     }
 
@@ -353,7 +381,10 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
         watch = enumOrDefault(settings.getString(KEY_WATCH, null), SimulatedWatch.PIXEL_WATCH),
         scenario = enumOrDefault(
             settings.getString(KEY_SCENARIO, null), HealthScenario.NORMAL_WEEK
-        )
+        ),
+        secondDevice = SimulatedWatch.entries.firstOrNull {
+            it.name == settings.getString(KEY_SECOND_DEVICE, null)
+        }
     )
 
     private inline fun <reified T : Enum<T>> enumOrDefault(name: String?, default: T): T =
@@ -375,5 +406,6 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
         private const val KEY_DISCONNECTED = "watch_disconnected"
         private const val KEY_WATCH = "dev_simulated_watch"
         private const val KEY_SCENARIO = "dev_scenario"
+        private const val KEY_SECOND_DEVICE = "dev_second_device"
     }
 }

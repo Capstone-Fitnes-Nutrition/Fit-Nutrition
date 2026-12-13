@@ -1,6 +1,7 @@
 package sheridan.dheripu.fitnutrition.data
 
 import sheridan.dheripu.fitnutrition.model.HealthMetrics
+import sheridan.dheripu.fitnutrition.model.health.DeviceOverview
 import sheridan.dheripu.fitnutrition.model.health.WatchSource
 
 /**
@@ -24,6 +25,12 @@ interface HealthDataSource {
 
     /** Apps and devices that wrote steps, heart rate or sleep on [date]. */
     suspend fun sourcesFor(date: String): List<WatchSource>
+
+    /**
+     * Every device with data in the last [days] days, and where each of today's numbers comes
+     * from. Empty when there is nothing to read.
+     */
+    suspend fun deviceOverview(days: Int): DeviceOverview = DeviceOverview.EMPTY
 
     /** Clears any local cache. Permissions get revoked in system settings. */
     fun disconnect()
