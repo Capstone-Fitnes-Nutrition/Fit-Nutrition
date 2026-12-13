@@ -144,7 +144,7 @@ class MealEngineV2(
         }.sortedWith(compareByDescending<Candidate> { it.score }.thenBy { it.recipe.id })
             .take(TOP_CANDIDATES)
 
-        val ranked = scored.map { c -> c.toRecommendation(targets.calories, targets.proteinGrams, profile, bestSource, nowMillis) }
+        val ranked = scored.map { c -> c.toRecommendation(targets.calories, profile, bestSource, nowMillis) }
         val picks = pickVaried(ranked, MAX_RESULTS, maxPerGroup = 2) {
             it.item.recipe.dishTypes.firstOrNull() ?: "untyped-${it.itemId}"
         }
@@ -160,7 +160,6 @@ class MealEngineV2(
 
     private fun Candidate.toRecommendation(
         targetCalories: Int,
-        targetProtein: Double,
         profile: FlavourProfile,
         bestSource: IntArray,
         nowMillis: Long
@@ -187,7 +186,11 @@ class MealEngineV2(
                 add("FSA lights: ${it.describe()}")
             }
             if (abs(pick.calories - targetCalories) <= targetCalories * 0.2) add("Near your $targetCalories kcal target")
-            if (targetProtein > 0 && pick.proteinGrams >= targetProtein * 0.8) add("High in protein")
+            // EU Reg. 1924/2006: "high protein" needs at least 20% of the energy from protein.
+            // A user's own low protein target must not turn a side dish into "high protein".
+            if (pick.calories > 0 && pick.proteinGrams * KCAL_PER_G_PROTEIN >= pick.calories * HIGH_PROTEIN_SHARE) {
+                add("High in protein")
+            }
             if (x[2] > 1.0) add("Popular on Food.com")
         }.take(MAX_REASONS)
         return ScoredRecommendation(
@@ -227,6 +230,9 @@ class MealEngineV2(
     companion object {
         /** Learner feature order; also the keys stored in each suggestion's score snapshot. */
         val FEATURES = listOf("rx:knn", "rx:profile", "rx:pop", "rx:health", "rx:bias")
+
+        private const val KCAL_PER_G_PROTEIN = 4.0
+        private const val HIGH_PROTEIN_SHARE = 0.20
 
         /**
          * Offline weights rank; the learner predicts a 0..1 reward. This rescales the prior to

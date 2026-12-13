@@ -4,6 +4,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import sheridan.dheripu.fitnutrition.model.ContextPreparation
+import sheridan.dheripu.fitnutrition.data.ExerciseApiService
 import sheridan.dheripu.fitnutrition.model.Exercise
 import sheridan.dheripu.fitnutrition.model.MealRecommendationContext
 import sheridan.dheripu.fitnutrition.model.NutritionLog
@@ -63,8 +64,20 @@ class FirebaseRecommendationDataSource(
     override suspend fun recipeCandidates(filters: RecipeFilters): List<Recipe> =
         recipeRepository.searchRecipes(filters)
 
-    override suspend fun exerciseCandidates(bodyPart: String): List<Exercise> =
-        callback { done, fail -> fitnessRepository.getExercisesByBodyPart(bodyPart, done, fail) }
+    override suspend fun exerciseCandidates(bodyPart: String): List<Exercise> {
+        // Reason: one page is 10 exercises, mostly gym machines. A body-weight user was left
+        // with a single usable exercise, so read a few pages before ranking.
+        val all = mutableListOf<Exercise>()
+        for (page in 0 until EXERCISE_PAGES) {
+            val offset = page * ExerciseApiService.PAGE_SIZE
+            val batch: List<Exercise> = callback { done, fail ->
+                fitnessRepository.getExercisesByBodyPart(bodyPart, done, fail, offset)
+            }
+            all += batch
+            if (batch.size < ExerciseApiService.PAGE_SIZE) break
+        }
+        return all.distinctBy { it.id }
+    }
 
     override suspend fun latestActivityLevel(): String? {
         val metrics = withTimeoutOrNull(HEALTH_TIMEOUT_MILLIS) {
@@ -103,5 +116,6 @@ class FirebaseRecommendationDataSource(
     companion object {
         private const val FEEDBACK_LIMIT = 300L
         private const val HEALTH_TIMEOUT_MILLIS = 3_000L
+        private const val EXERCISE_PAGES = 4
     }
 }

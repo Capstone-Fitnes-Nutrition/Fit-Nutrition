@@ -8,7 +8,12 @@ import sheridan.dheripu.fitnutrition.model.Exercise
 
 class FitnessRepository {
 
-    fun getExercisesByBodyPart(bodyPart: String, onSuccess: (List<Exercise>) -> Unit, onError: (String) -> Unit) {
+    fun getExercisesByBodyPart(
+        bodyPart: String,
+        onSuccess: (List<Exercise>) -> Unit,
+        onError: (String) -> Unit,
+        offset: Int = 0
+    ) {
         if (bodyPart.isBlank()) {
             onError("Body part cannot be empty")
             return
@@ -22,7 +27,7 @@ class FitnessRepository {
             return
         }
 
-        val call = RetrofitInstance.api.getExercisesByBodyPart(bodyPart.lowercase())
+        val call = RetrofitInstance.api.getExercisesByBodyPart(bodyPart.lowercase(), offset = offset)
 
         call.enqueue(object : Callback<List<Exercise>> {
             override fun onResponse(call: Call<List<Exercise>>, response: Response<List<Exercise>>) {

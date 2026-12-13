@@ -65,6 +65,21 @@ class MealEngineV2Test {
     }
 
     @Test
+    fun aQuizLikeIsNeverShownAsAnAvoid() {
+        // Main dish is a common tag; liking it among other quiz likes and skipping one
+        // main dish must not list it under "Avoids".
+        val engine = MealEngineV2(catalogue(), exploreScale = 0.0)
+        val skip = RecommendationFeedback(
+            type = RecommendationType.MEAL, itemId = "-3", action = FeedbackAction.DISMISSED, createdAt = NOW - 1000
+        )
+        val profile = engine.profileFor(
+            context(liked = listOf("tag:main-dish", "tag:indian", "tag:chicken", "tag:vegetarian")),
+            UserPreferenceProfile(events = listOf(skip))
+        )
+        assertFalse(profile.topAvoids(5).any { it.first == "Main dish" })
+    }
+
+    @Test
     fun dismissalsLowerTheFlavourProfile() {
         val engine = MealEngineV2(catalogue(), exploreScale = 0.0)
         val events = listOf(
@@ -79,6 +94,16 @@ class MealEngineV2Test {
     fun healthierSwapIsTheClosestNeighbourWithFewerFsaPoints() {
         assertEquals(2, catalogue().healthierSwap(-1)?.id)
         assertEquals(null, catalogue().healthierSwap(-4)?.id)
+    }
+
+    @Test
+    fun highProteinMeansAFifthOfTheEnergyFromProtein() {
+        // Curry: 35 g of 600 kcal is 23% protein energy. Dal: 20 g of 450 kcal is 18%.
+        val result = MealEngineV2(catalogue(), exploreScale = 0.0)
+            .recommend(context(), emptyList(), UserPreferenceProfile(), NOW)
+        val reasons = (result.recommendations + result.reserves).associate { it.itemId to it.reasons }
+        assertTrue("High in protein" in reasons.getValue("-1"))
+        assertFalse("High in protein" in reasons.getValue("-3"))
     }
 
     @Test

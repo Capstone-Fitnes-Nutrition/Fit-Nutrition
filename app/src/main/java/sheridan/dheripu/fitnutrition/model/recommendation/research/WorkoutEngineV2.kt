@@ -211,7 +211,9 @@ class WorkoutEngineV2(
             EQUIPMENT.indexOf(ex.equipment.lowercase()).takeIf { it >= 0 && w[3 + it] >= STYLE_REASON }
                 ?.let { add("You like ${ex.equipment}") }
             if (x[1] > 0.5) add("Common in ${Acsm2026.popularityKey(goal).replace('_', ' ')} programs")
-            if (context.recentWorkouts.isNotEmpty() && !ex.isCardio()) add("Your ${ex.bodyPart} is rested")
+            if (context.recentWorkouts.isNotEmpty() && !ex.isCardio()) {
+                add("${ex.bodyPart.replaceFirstChar(Char::uppercase)} rested, last trained over 48 h ago")
+            }
             if (!ex.isCardio()) add(Acsm2026.prescribe(goal, isCompound(ex), isLowerBody(ex), history).note)
         }.take(MAX_REASONS)
         return ScoredRecommendation(

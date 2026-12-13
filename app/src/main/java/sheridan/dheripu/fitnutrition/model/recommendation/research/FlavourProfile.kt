@@ -2,6 +2,7 @@ package sheridan.dheripu.fitnutrition.model.recommendation.research
 
 import kotlin.math.ln
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.sqrt
 
 /**
@@ -81,7 +82,15 @@ class FlavourProfile private constructor(
                 val base = vocab.baseRates[a]
                 val lift = ln(((likeCounts[a] + smoothing * base) / (nLiked + smoothing)) / (base + EPS))
                 val dislikeLift = ln(((dislikeCounts[a] + smoothing * base) / (nDisliked + smoothing)) / (base + EPS))
-                lift - if (nDisliked > 0) dislikePenalty * max(0.0, dislikeLift) else 0.0
+                val w = lift - if (nDisliked > 0) dislikePenalty * max(0.0, dislikeLift) else 0.0
+                // Reason: lift is measured against how common a tag is, so liking a very common
+                // tag (vegetables) among many quiz likes can score below its base rate. What the
+                // user said in the quiz sets the sign; the data only sets how strong it is.
+                when (a) {
+                    in quizLiked -> max(w, 0.0)
+                    in quizDisliked -> min(w, 0.0)
+                    else -> w
+                }
             }
             return FlavourProfile(vocab, weights, nLiked, nDisliked, evidence)
         }
