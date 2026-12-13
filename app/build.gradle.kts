@@ -62,6 +62,7 @@ android {
     androidResources {
         // Reason: the on-device model is memory-mapped, which needs it stored uncompressed.
         noCompress += "tflite"
+        noCompress += "onnx"
     }
     buildFeatures {
         compose = true
@@ -98,10 +99,11 @@ dependencies {
 
 
 //    Firebase
-    implementation(platform("com.google.firebase:firebase-bom:33.5.1"))
+    implementation(platform("com.google.firebase:firebase-bom:34.0.0"))
     implementation("com.google.firebase:firebase-auth")
     implementation("com.google.firebase:firebase-firestore")
     implementation("com.google.firebase:firebase-database")
+    implementation("com.google.firebase:firebase-ai")
 
     // added retrofit dependencies
     implementation ("com.squareup.retrofit2:retrofit:2.9.0")
@@ -114,6 +116,8 @@ dependencies {
     // added viewmodel dependencies
     implementation ("androidx.lifecycle:lifecycle-viewmodel-ktx:2.7.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.7.0")
+
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
 
     implementation(libs.vico.compose)
     implementation(libs.vico.compose.m3)

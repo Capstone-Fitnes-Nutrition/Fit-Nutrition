@@ -29,6 +29,7 @@ import sheridan.dheripu.fitnutrition.data.buildWorkoutStats
 import sheridan.dheripu.fitnutrition.model.NutritionLog
 import sheridan.dheripu.fitnutrition.ui.components.InfoCard
 import java.util.Calendar
+import sheridan.dheripu.fitnutrition.ui.components.AiDisclaimerCard
 
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
@@ -71,6 +72,7 @@ fun HomeScreen(
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
+        AiDisclaimerCard(modifier = Modifier.padding(bottom = 16.dp))
         // Welcome Section
         Card(
             modifier = Modifier
