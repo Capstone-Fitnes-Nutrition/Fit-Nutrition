@@ -95,11 +95,12 @@ private fun screenFor(
             445f / 1000f
         )
     } else GuideScreen(
-        R.drawable.guide_hc_allow,
+        // Health Connect's own sheet asking for FitNutrition's read access
+        R.drawable.guide_hc_read_allow,
         "Allow FitNutrition to read your data.",
         "In Health Connect: Allow all, then Allow",
-        listOf(Rect(0.058f, 0.075f, 0.942f, 0.232f), Rect(0.758f, 0.861f, 0.922f, 0.934f)),
-        900f / 1042f
+        listOf(Rect(0.058f, 0.514f, 0.942f, 0.602f), Rect(0.757f, 0.940f, 0.921f, 0.981f)),
+        1080f / 2220f
     )
     WalkthroughStep.CHECKING -> null
 }
@@ -158,7 +159,7 @@ internal fun Walkthrough(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    val height = if (screen.image == null) 260.dp else 320.dp
+                    val height = if (screen.image == null) 260.dp else 400.dp
                     Spotlight(screen.targets, screen.ratio, Modifier.height(height)) {
                         if (screen.image != null) {
                             Image(
