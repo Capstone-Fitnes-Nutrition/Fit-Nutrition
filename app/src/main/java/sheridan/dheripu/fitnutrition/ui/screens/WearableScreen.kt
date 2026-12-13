@@ -297,11 +297,12 @@ fun WearableScreen(padding: Modifier = Modifier) {
             )
         }
 
-        // debug builds only: release builds never show the dev tools
+        // debug builds only: release builds never show the dev tools.
+        // Reason: top right sits beside the title, so it never covers a metric card.
         if (BuildConfig.DEBUG && flowStep == null && !showProvider) {
             DevPanelChip(
                 onClick = { showDevPanel = true },
-                modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)
+                modifier = Modifier.align(Alignment.TopEnd).padding(16.dp)
             )
         }
         if (BuildConfig.DEBUG && showDevPanel) {
