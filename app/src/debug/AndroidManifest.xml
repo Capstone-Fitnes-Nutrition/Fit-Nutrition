@@ -4,6 +4,10 @@
   metrics; nothing here is merged into a release build.
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- The dev panel asks Demo Watch Sync to write scenario weeks into Health Connect. -->
+    <queries>
+        <package android:name="sheridan.dheripu.fitnutrition.demowearable" />
+    </queries>
     <application>
         <receiver
             android:name=".debug.MockHealthDebugReceiver"

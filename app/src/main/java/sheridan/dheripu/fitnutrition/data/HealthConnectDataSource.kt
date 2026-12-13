@@ -142,6 +142,16 @@ class HealthConnectDataSource(
     // Nothing cached here.
     override fun disconnect() = Unit
 
+    /** Takes back every Health Connect grant, for the dev panel's reset. */
+    suspend fun revokeAccess(): Result<Unit> = try {
+        client?.permissionController?.revokeAllPermissions()
+        Result.success(Unit)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        Result.failure(error)
+    }
+
     private suspend fun grantedPermissions(): Set<String>? = try {
         client?.permissionController?.getGrantedPermissions()
     } catch (cancelled: CancellationException) {

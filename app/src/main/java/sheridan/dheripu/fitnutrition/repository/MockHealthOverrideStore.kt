@@ -27,6 +27,11 @@ class MockHealthOverrideStore(context: Context) {
         }
     }
 
+    /** Deletes every day the demo panel set, so sample data is generated again. */
+    fun clearAll() {
+        directory?.listFiles { file -> file.extension == "json" }?.forEach { it.delete() }
+    }
+
     // date comes from the file name and activity level is worked out from the steps
     private fun String.toMetrics(date: String): HealthMetrics {
         val json = JSONObject(this)

@@ -13,6 +13,12 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import sheridan.dheripu.fitnutrition.model.health.DevPanelState
+import sheridan.dheripu.fitnutrition.model.health.ForcedOutcome
+import sheridan.dheripu.fitnutrition.model.health.HealthScenario
+import sheridan.dheripu.fitnutrition.model.health.SimulatedWatch
 import kotlinx.coroutines.launch
 import sheridan.dheripu.fitnutrition.BuildConfig
 import sheridan.dheripu.fitnutrition.model.HealthMetrics
@@ -31,8 +37,22 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
         .getSharedPreferences(SETTINGS_PREFS, Context.MODE_PRIVATE)
 
     private val realSource = HealthConnectDataSource(application.applicationContext)
+    private val overrides = MockHealthOverrideStore(application.applicationContext)
+    private val demoWatch = DemoWatchBridge(application.applicationContext)
+
+    private val _devPanel = MutableStateFlow(loadDevPanel())
+
+    /** What the debug dev panel has set: simulated watch, scenario, forced outcome. */
+    val devPanel: StateFlow<DevPanelState> = _devPanel.asStateFlow()
+
+    private val _devMessage = MutableStateFlow<String?>(null)
+
+    /** The last thing the dev panel did, or why it couldn't. */
+    val devMessage: StateFlow<String?> = _devMessage.asStateFlow()
+
     private val mockSource = MockHealthDataSource(
-        overrides = MockHealthOverrideStore(application.applicationContext)
+        overrides = overrides,
+        devPanel = { _devPanel.value }
     )
     private val healthRepository = HealthRepository()
 
@@ -47,6 +67,12 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
         get() = if (_useMockData.value) mockSource else realSource
 
     val requiredPermissions: Set<String> get() = source.requiredPermissions
+
+    /** What the walkthrough asks Health Connect for, also while sample data is on. */
+    val healthConnectPermissions: Set<String> get() = realSource.requiredPermissions
+
+    /** Whether Health Connect itself is on this phone, whatever the data source. */
+    val isHealthConnectInstalled: Boolean get() = realSource.isConfigured
 
     private val _hasAccess = MutableStateFlow(false)
 
@@ -113,7 +139,7 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
     fun checkAuthentication() {
         viewModelScope.launch {
             val connected = source.isConnected()
-            _hasAccess.value = connected && !_useMockData.value
+            _hasAccess.value = connected && !_useMockData.value && !revokedThisSession
             _isAuthenticated.value = connected && !disconnected
             if (_isAuthenticated.value) fetchHealthMetrics()
         }
@@ -218,16 +244,120 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
     fun logout() {
         source.disconnect()
         disconnected = true
-        if (_useMockData.value) {
-            settings.edit().putBoolean(KEY_USE_MOCK, false).apply()
-            _useMockData.value = false
-            _weeklyMetrics.value = savedWeek
-        }
         _isAuthenticated.value = false
         _healthMetrics.value = null
         _sources.value = emptyList()
         _errorMessage.value = null
     }
+
+    /** Which watch the simulated records claim to be from. */
+    fun setSimulatedWatch(watch: SimulatedWatch) {
+        updateDevPanel(_devPanel.value.copy(watch = watch))
+        if (_useMockData.value) {
+            refreshIfConnected()
+        } else {
+            writeScenarioToHealthConnect()
+        }
+    }
+
+    /**
+     * Puts [scenario]'s week in front of the app: straight into the sample data, or through
+     * Demo Watch Sync into Health Connect when reading the real thing.
+     */
+    fun setScenario(scenario: HealthScenario) {
+        updateDevPanel(_devPanel.value.copy(scenario = scenario))
+        if (_useMockData.value) {
+            _weeklyMetrics.value = emptyList()
+            _devMessage.value = "Sample data now shows: ${scenario.title}."
+            refreshIfConnected()
+        } else {
+            writeScenarioToHealthConnect()
+        }
+    }
+
+    fun setForcedOutcome(outcome: ForcedOutcome) {
+        updateDevPanel(_devPanel.value.copy(outcome = outcome))
+    }
+
+    /** The outcome the connect run that is starting must end in. Used once. */
+    fun takeForcedOutcome(): ForcedOutcome {
+        val (outcome, after) = _devPanel.value.takeOutcome()
+        updateDevPanel(after)
+        return outcome
+    }
+
+    // Health Connect finishes a revoke only once this process ends, so until then the grant
+    // still reads as there; treat it as gone so the walkthrough starts from the top.
+    private var revokedThisSession = false
+
+    /** Takes back Health Connect access, so the tab is back at "Not connected". */
+    fun revokeAccess() {
+        viewModelScope.launch {
+            val revoked = realSource.revokeAccess()
+            revokedThisSession = revoked.isSuccess
+            logout()
+            _hasAccess.value = false
+            _devMessage.value = revoked.fold(
+                {
+                    "Access revoked. The tab is back to Not connected; Health Connect " +
+                        "finishes the revoke when the app next restarts."
+                },
+                { "Couldn't revoke access: ${it.message}" }
+            )
+        }
+    }
+
+    /** Removes everything the demo tools wrote, and goes back to "Not connected". */
+    fun clearDemoData() {
+        updateDevPanel(_devPanel.value.cleared())
+        logout()
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { overrides.clearAll() }
+            if (_useMockData.value) _weeklyMetrics.value = emptyList()
+            val cleared = if (_useMockData.value) Result.success("") else demoWatch.clearWeek()
+            _devMessage.value = cleared.fold(
+                { "Demo data cleared." },
+                { "Sample days cleared, Health Connect not: ${it.message}" }
+            )
+        }
+    }
+
+    private fun writeScenarioToHealthConnect() {
+        val panel = _devPanel.value
+        viewModelScope.launch {
+            _devMessage.value = "Writing ${panel.scenario.title} through Demo Watch Sync…"
+            val week = panel.scenario.week(LocalDate.now(ZoneId.systemDefault()))
+            demoWatch.writeWeek(week, panel.watch)
+                .onSuccess {
+                    _devMessage.value = "${panel.scenario.title} is in Health Connect " +
+                        "as ${panel.watch.label}."
+                    refreshIfConnected()
+                }
+                .onFailure { _devMessage.value = "Couldn't write the week: ${it.message}" }
+        }
+    }
+
+    private fun refreshIfConnected() {
+        if (_isAuthenticated.value) fetchHealthMetrics()
+    }
+
+    private fun updateDevPanel(state: DevPanelState) {
+        _devPanel.value = state
+        settings.edit()
+            .putString(KEY_WATCH, state.watch.name)
+            .putString(KEY_SCENARIO, state.scenario.name)
+            .apply()
+    }
+
+    private fun loadDevPanel(): DevPanelState = DevPanelState(
+        watch = enumOrDefault(settings.getString(KEY_WATCH, null), SimulatedWatch.PIXEL_WATCH),
+        scenario = enumOrDefault(
+            settings.getString(KEY_SCENARIO, null), HealthScenario.NORMAL_WEEK
+        )
+    )
+
+    private inline fun <reified T : Enum<T>> enumOrDefault(name: String?, default: T): T =
+        enumValues<T>().firstOrNull { it.name == name } ?: default
 
     fun clearError() {
         _errorMessage.value = null
@@ -243,5 +373,7 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
         private const val SETTINGS_PREFS = "health_settings"
         private const val KEY_USE_MOCK = "use_mock_health"
         private const val KEY_DISCONNECTED = "watch_disconnected"
+        private const val KEY_WATCH = "dev_simulated_watch"
+        private const val KEY_SCENARIO = "dev_scenario"
     }
 }
