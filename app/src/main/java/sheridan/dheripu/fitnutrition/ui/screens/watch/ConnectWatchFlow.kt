@@ -92,13 +92,17 @@ fun ConnectWatchFlow(
     actions: ConnectFlowActions,
     modifier: Modifier = Modifier
 ) {
-    var phase by remember(position.step) { mutableStateOf(DigestPhase.CHAIN) }
-    var skipped by remember(position.step) { mutableStateOf(false) }
+    // not keyed on the step: the sync page keeps its last beat while it fades out
+    var phase by remember { mutableStateOf(DigestPhase.CHAIN) }
+    var skipped by remember { mutableStateOf(false) }
     BackHandler(enabled = position.step != ConnectStep.SYNC) {
         if (position.step == ConnectStep.WALKTHROUGH) actions.walkthrough.onBack()
         else actions.onClose()
     }
-    SyncEffect(position, data, actions, { phase = it }, { skipped })
+    SyncEffect(position, data, actions, {
+        if (it == DigestPhase.CHAIN) skipped = false
+        phase = it
+    }, { skipped })
 
     Column(modifier = modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
