@@ -51,6 +51,16 @@ class WorkoutEngineV2Test {
     }
 
     @Test
+    fun aMuscleShortOfItsWeeklySetsComesBeforeOneAlreadyTrained() {
+        val chestWeek = (3..5).map { WorkoutHistoryItem("dumbbell fly", 4, 10, 0, NOW - it * 24 * HOUR, bodyPart = "chest") }
+        val result = engine().recommend(context(history = chestWeek), all, UserPreferenceProfile(), NOW)
+        val ids = result.recommendations.map { it.itemId }
+        assertTrue(ids.indexOf("0027") in 0 until (ids.indexOf("0025").takeIf { it >= 0 } ?: ids.size))
+        val rowReasons = result.recommendations.first { it.itemId == "0027" }.reasons
+        assertTrue(rowReasons.first().startsWith("Back: 0 of 10 sets this week"))
+    }
+
+    @Test
     fun injuredAreasAreLeftOut() {
         val result = engine().recommend(context(injuries = listOf("shoulders")), all, UserPreferenceProfile(), NOW)
         assertFalse((result.recommendations + result.reserves).any { it.itemId == "0405" })

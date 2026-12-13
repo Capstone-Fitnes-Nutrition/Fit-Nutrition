@@ -33,7 +33,10 @@ import kotlin.random.Random
  *    weights. They are personalised with Bayesian linear regression (Liao et al. 2020),
  *    replayed from the user's feedback. Replaying real logs showed a weak prior and Thompson
  *    sampling made picks worse, so the prior is strong and exploration is off by default.
- * 5. Sets, reps, effort and load from the ACSM 2026 position stand ([Acsm2026]).
+ * 5. A training-need re-rank ([TrainingNeed]) boosts muscle groups short of ACSM's 10 weekly
+ *    sets, so the week stays balanced: on 48 held-out lifters, push/pull imbalance fell from
+ *    1.15 to 0.85 and guideline coverage rose from .507 to .524, for .049 of top-10 accuracy.
+ * 6. Sets, reps, effort and load from the ACSM 2026 position stand ([Acsm2026]).
  */
 class WorkoutEngineV2(
     private val model: WorkoutModel,
@@ -115,6 +118,7 @@ class WorkoutEngineV2(
         val zIndex = eligible.withIndex().associate { (i, e) -> e.id to i }
 
         val w = learnerFor(context, preferences).sample(randomFor(nowMillis), exploreScale)
+        val weekly = TrainingNeed.weeklySets(context.recentWorkouts, nowMillis)
 
         val template = model.template(context.daysPerWeek)
         val byMinutes = context.sessionMinutes?.let { it / MINUTES_PER_EXERCISE }
@@ -128,6 +132,8 @@ class WorkoutEngineV2(
         while (picked.size < count) {
             val pairRaw = remaining.map { c -> picked.sumOf { model.pairWeight(c.id, it.exercise.id) } }
             val pairZ = MealEngineV2.zScores(pairRaw.map { ln(1.0 + 10.0 * it) })
+            val planned = TrainingNeed.withPlanned(weekly, picked.map { it.exercise.bodyPart })
+            val needZ = MealEngineV2.zScores(remaining.map { TrainingNeed.need(it.bodyPart, planned) })
             val steps = remaining.mapIndexed { k, c ->
                 val z = zIndex.getValue(c.id)
                 val x = DoubleArray(featureKeys.size)
@@ -135,7 +141,9 @@ class WorkoutEngineV2(
                 EQUIPMENT.indexOf(c.equipment.lowercase()).takeIf { it >= 0 }?.let { x[3 + it] = 1.0 }
                 BODY_PARTS.indexOf(c.bodyPart.lowercase()).takeIf { it >= 0 }?.let { x[3 + EQUIPMENT.size + it] = 1.0 }
                 x[featureKeys.lastIndex] = 1.0
-                Step(c, x, x.indices.sumOf { w[it] * x[it] }, pairRaw[k])
+                // What you should do first (ACSM weekly volume), what you'll do second (learned).
+                val score = x.indices.sumOf { w[it] * x[it] } + NEED_WEIGHT * PRIOR_SCALE * needZ[k]
+                Step(c, x, score, pairRaw[k], needZ[k], TrainingNeed.reason(c.bodyPart, planned))
             }.sortedWith(compareByDescending<Step> { it.score }.thenBy { it.exercise.id })
             lastScores = steps
             val allowed = steps.filter { (perBodyPart[it.exercise.bodyPart.lowercase()] ?: 0) < MAX_PER_BODY_PART }
@@ -165,7 +173,14 @@ class WorkoutEngineV2(
             preferences.events.filter { it.createdAt > context.tasteResetAt }
         )
 
-    private class Step(val exercise: Exercise, val x: DoubleArray, val score: Double, val pairRaw: Double)
+    private class Step(
+        val exercise: Exercise,
+        val x: DoubleArray,
+        val score: Double,
+        val pairRaw: Double,
+        val needZ: Double = 0.0,
+        val needReason: String? = null
+    )
 
     private fun Step.toRecommendation(
         context: WorkoutRecommendationContext,
@@ -189,6 +204,7 @@ class WorkoutEngineV2(
             )
         }
         val reasons = buildList {
+            needReason?.let { add(it) }
             before.maxByOrNull { model.pairWeight(ex.id, it.exercise.id) }
                 ?.takeIf { model.pairWeight(ex.id, it.exercise.id) >= PAIR_REASON }
                 ?.let { add("Often paired with ${it.exercise.name} by coaches and lifters") }
@@ -202,7 +218,11 @@ class WorkoutEngineV2(
             recommendationId = "workout-${ex.id}-$nowMillis",
             itemId = ex.id,
             item = prescription,
-            score = ScoreBreakdown(score, featureKeys.zip(x.toList()).filter { it.second != 0.0 || it.first in GENERAL }.toMap()),
+            score = ScoreBreakdown(
+                score,
+                featureKeys.zip(x.toList()).filter { it.second != 0.0 || it.first in GENERAL }.toMap() +
+                    (NEED to needZ)
+            ),
             reasons = reasons,
             tags = listOf(ex.bodyPart, ex.target, ex.equipment).filter(String::isNotBlank).map { it.lowercase() }
         )
@@ -230,6 +250,10 @@ class WorkoutEngineV2(
         const val POP = "rx:pop"
         const val DONE = "rx:done"
         const val BIAS = "rx:bias"
+        const val NEED = "rx:need"
+
+        /** Strength of the training-need re-rank, chosen in ml/workouts/workout_need_eval.py. */
+        const val NEED_WEIGHT = 0.5
         private val GENERAL = setOf(PAIR, POP, DONE, BIAS)
 
         /** ExerciseDB equipment values. */
