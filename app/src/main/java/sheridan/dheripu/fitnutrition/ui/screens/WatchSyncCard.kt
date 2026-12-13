@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.LinkOff
@@ -47,8 +48,7 @@ import sheridan.dheripu.fitnutrition.ui.screens.watch.PairingAnimation
 /** What the watch card shows. */
 sealed interface WatchSyncState {
     /** Nothing granted yet. [available] is false when Health Connect is missing. */
-    data class NotConnected(val available: Boolean, val demoMode: Boolean = false) :
-        WatchSyncState
+    data class NotConnected(val available: Boolean) : WatchSyncState
 
     data class Connected(
         val watchName: String,
@@ -95,21 +95,17 @@ private fun ConnectPrompt(
                 fontWeight = FontWeight.SemiBold
             )
             Text(
-                text = if (state.demoMode) {
-                    "Demo mode is on: a simulated watch stands in for a real one."
-                } else {
-                    "Fitbit, Pixel Watch, Galaxy Watch and more, through Health Connect. " +
-                        "Health Connect opens next: tap Allow."
-                },
+                "Fitbit, Pixel Watch, Galaxy Watch, Garmin and more. Your watch's app shares " +
+                    "with Health Connect, and FitNutrition reads it from there.",
                 style = MaterialTheme.typography.bodyLarge
             )
             Button(
                 onClick = onConnect,
                 modifier = Modifier.fillMaxWidth().height(56.dp)
-            ) { Text("Connect a watch", style = MaterialTheme.typography.titleMedium) }
-            if (!state.available && !state.demoMode) {
+            ) { Text("Connect your watch", style = MaterialTheme.typography.titleMedium) }
+            if (!state.available) {
                 Text(
-                    "Health Connect isn't on this phone yet. Turn on demo mode below to try it.",
+                    "Health Connect isn't on this phone yet. We'll show you where to get it.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error
                 )
@@ -144,7 +140,7 @@ private fun ConnectedWatch(
                     )
                     Text(
                         text = if (state.sampleData) {
-                            "Demo mode · simulated, not a real watch"
+                            "Simulated, not a real watch"
                         } else {
                             "Connected via Health Connect · " +
                                 state.lastSync.substringBefore(",").ifEmpty { "now" }
@@ -157,7 +153,6 @@ private fun ConnectedWatch(
                     Icon(Icons.Default.LinkOff, contentDescription = "Disconnect watch")
                 }
             }
-            if (!state.sampleData) SourceLine(state.sources)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 CardAction("Sync", Icons.Default.Sync, onSync, Modifier.weight(1f), state.syncing)
                 CardAction("Data provider", Icons.Default.Favorite, onShowProvider,
@@ -167,17 +162,45 @@ private fun ConnectedWatch(
     }
 }
 
+/**
+ * Where the numbers on screen come from, such as "Data provided by Health Connect · from
+ * Pixel Watch 2 via Fitbit". Tapping it opens the Data provider page.
+ */
 @Composable
-private fun SourceLine(sources: List<WatchSource>) {
-    Text(
-        text = if (sources.isEmpty()) {
-            "No watch data in Health Connect yet today."
+fun SourceLineRow(
+    text: String,
+    simulated: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(16.dp),
+        color = if (simulated) {
+            MaterialTheme.colorScheme.tertiaryContainer
         } else {
-            "Data from " + sources.joinToString { it.label }
+            MaterialTheme.colorScheme.surfaceContainer
         },
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
-    )
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Row(
+            Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                if (simulated) Icons.Default.Science else Icons.Default.Favorite,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(Modifier.width(10.dp))
+            Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = "Open data provider",
+                modifier = Modifier.size(20.dp)
+            )
+        }
+    }
 }
 
 /** Two of these sit side by side, so they share one height and one line of text. */

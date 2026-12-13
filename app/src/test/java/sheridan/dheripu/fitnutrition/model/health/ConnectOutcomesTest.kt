@@ -46,14 +46,4 @@ class ConnectOutcomesTest {
             ConnectOutcomes.afterSync(readFailed = false, sourceCount = 0, hasAccess = false)
         )
     }
-
-    @Test
-    fun demoHasOneSuccessAndEveryFailure() {
-        val outcomes = DemoScenario.entries.map { it.outcome }
-        assertEquals(1, outcomes.count { it == ConnectOutcome.Connected })
-        assertEquals(
-            ConnectFailure.entries.toSet(),
-            outcomes.filterIsInstance<ConnectOutcome.Failed>().map { it.reason }.toSet()
-        )
-    }
 }

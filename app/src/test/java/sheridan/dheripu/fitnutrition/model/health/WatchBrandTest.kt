@@ -15,11 +15,23 @@ class WatchBrandTest {
     }
 
     @Test
-    fun galaxyWatchGoesThroughSamsungHealthSettings() {
-        assertEquals("Samsung Health", WatchBrand.GALAXY_WATCH.companionApp)
+    fun everyPathEndsOnTheHealthConnectSwitch() {
+        WatchBrand.entries.forEach { brand ->
+            assertEquals(brand.name, "Health Connect", brand.menuPath.last())
+        }
+    }
+
+    @Test
+    fun pixelWatchSharesThroughFitbit() {
+        assertEquals("Fitbit", WatchBrand.PIXEL_WATCH.companionApp)
+        assertEquals(WatchBrand.FITBIT.packageName, WatchBrand.PIXEL_WATCH.packageName)
+    }
+
+    @Test
+    fun samsungGoesThroughSamsungHealthSettings() {
         assertEquals(
-            "Settings → Health Connect → App permissions",
-            WatchBrand.GALAXY_WATCH.pathText
+            "Settings → Connected services → Health Connect",
+            WatchBrand.SAMSUNG.pathText
         )
     }
 

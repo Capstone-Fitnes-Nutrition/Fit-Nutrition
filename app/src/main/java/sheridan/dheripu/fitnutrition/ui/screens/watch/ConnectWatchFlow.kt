@@ -5,7 +5,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,24 +14,22 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,100 +38,102 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import sheridan.dheripu.fitnutrition.model.HealthMetrics
-import sheridan.dheripu.fitnutrition.model.health.ConnectFailure
 import sheridan.dheripu.fitnutrition.model.health.ConnectOutcome
-import sheridan.dheripu.fitnutrition.model.health.WatchBrand
 import sheridan.dheripu.fitnutrition.model.health.ConnectOutcomes
-import sheridan.dheripu.fitnutrition.model.health.DemoScenario
+import sheridan.dheripu.fitnutrition.model.health.ForcedOutcome
+import sheridan.dheripu.fitnutrition.model.health.HealthAlert
+import sheridan.dheripu.fitnutrition.model.health.WatchBrand
 import sheridan.dheripu.fitnutrition.model.health.WatchSource
 
-/** The flow's pages. Regular mode starts at [PAIRING], right after Health Connect closes. */
-enum class ConnectStep { DEMO_SETUP, PAIRING, RESULT, GUIDE }
-
-private const val PAIRING_MIN_MILLIS = 3_000L
+/** The flow's pages: the walkthrough, reading the data, and how it ended. */
+enum class ConnectStep { WALKTHROUGH, SYNC, RESULT }
 
 /** What the flow reads from the Health view model. */
 data class ConnectFlowData(
-    val demoMode: Boolean,
+    val sampleData: Boolean,
     val isLoading: Boolean,
     val readFailed: Boolean,
     val hasAccess: Boolean,
     val sources: List<WatchSource>,
-    val metrics: HealthMetrics?
+    val metrics: HealthMetrics?,
+    val alerts: List<HealthAlert>,
+    val sourceLine: String
+)
+
+/** Where the flow is, kept by the screen so it survives leaving for another app. */
+data class ConnectFlowPosition(
+    val step: ConnectStep,
+    val walkthrough: WalkthroughStep,
+    val brand: WatchBrand,
+    val outcome: ConnectOutcome,
+    /** Set after a refusal: Android may not show the request again, so step 2 differs. */
+    val deniedBefore: Boolean,
+    /** Forced from the dev panel for this run, or [ForcedOutcome.AS_IT_HAPPENS]. */
+    val forced: ForcedOutcome
 )
 
 /** Everything the flow can ask the screen to do. */
 class ConnectFlowActions(
-    val onStep: (ConnectStep) -> Unit,
-    val onScenario: (DemoScenario) -> Unit,
+    val walkthrough: WalkthroughActions,
     val onStartSync: () -> Unit,
     val onOutcome: (ConnectOutcome) -> Unit,
-    val onRetry: (ConnectOutcome.Failed) -> Unit,
+    val onFix: (ConnectOutcome.Failed) -> Unit,
     val onClose: () -> Unit,
-    val onViewProvider: () -> Unit,
-    val onOpenHealthConnect: () -> Unit,
-    /** Opens the other app for a walkthrough; the screen checks again when the user returns. */
-    val onGuideAction: (WatchGuide, WatchBrand) -> Unit
+    val onViewProvider: () -> Unit
 )
 
-/**
- * Full-screen part of connecting a watch: the demo scenario picker, the "connecting to your
- * watch data provider" animation, and the connected or failed result.
- */
+/** Full-screen part of connecting a watch: walkthrough, pull-and-digest, then the result. */
 @Composable
 fun ConnectWatchFlow(
-    step: ConnectStep,
-    scenario: DemoScenario,
-    outcome: ConnectOutcome?,
+    position: ConnectFlowPosition,
     data: ConnectFlowData,
     actions: ConnectFlowActions,
     modifier: Modifier = Modifier
 ) {
-    BackHandler(enabled = step != ConnectStep.PAIRING) { actions.onClose() }
-    PairingEffect(step, scenario, data, actions)
+    var phase by remember(position.step) { mutableStateOf(DigestPhase.CHAIN) }
+    var skipped by remember(position.step) { mutableStateOf(false) }
+    BackHandler(enabled = position.step != ConnectStep.SYNC) {
+        if (position.step == ConnectStep.WALKTHROUGH) actions.walkthrough.onBack()
+        else actions.onClose()
+    }
+    SyncEffect(position, data, actions, { phase = it }, { skipped })
 
     Column(modifier = modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
             Text(
-                text = if (data.demoMode) "Connect your watch · demo mode" else "Connect your watch",
+                "Connect your watch",
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.weight(1f)
             )
-            if (step != ConnectStep.PAIRING) {
+            if (position.step != ConnectStep.SYNC) {
                 IconButton(onClick = actions.onClose) { Icon(Icons.Default.Close, "Close") }
             }
         }
         AnimatedContent(
-            targetState = step to outcome,
+            targetState = position.step,
             transitionSpec = { fadeIn() togetherWith fadeOut() },
             label = "connectStep",
             modifier = Modifier.weight(1f)
-        ) { (shown, result) ->
+        ) { shown ->
             Column(
                 modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 Spacer(Modifier.height(8.dp))
                 when (shown) {
-                    ConnectStep.DEMO_SETUP -> DemoSetup(scenario, actions)
-                    ConnectStep.PAIRING -> PairingStep()
-                    ConnectStep.GUIDE -> {
-                        val guide = guideFor(result)
-                        WatchGuideStep(
-                            guide = guide,
-                            onAction = { brand -> actions.onGuideAction(guide, brand) },
-                            onCheckAgain = {
-                                actions.onRetry(
-                                    result as? ConnectOutcome.Failed
-                                        ?: ConnectOutcome.Failed(ConnectFailure.NO_WATCH_DATA)
-                                )
-                            }
-                        )
-                    }
-                    ConnectStep.RESULT -> when (result) {
-                        is ConnectOutcome.Failed -> FailedResult(result, data.demoMode, actions)
-                        else -> ConnectedResult(data, actions)
+                    ConnectStep.WALKTHROUGH -> Walkthrough(
+                        position.walkthrough,
+                        position.brand,
+                        position.deniedBefore,
+                        actions.walkthrough
+                    )
+                    ConnectStep.SYNC ->
+                        PullAndDigest(phase, data.metrics, data.alerts) { skipped = true }
+                    ConnectStep.RESULT -> when (val result = position.outcome) {
+                        is ConnectOutcome.Failed -> FailedResult(result, actions)
+                        ConnectOutcome.Connected -> ConnectedResult(data, actions)
                     }
                 }
                 Spacer(Modifier.height(24.dp))
@@ -144,40 +143,51 @@ fun ConnectWatchFlow(
 }
 
 /**
- * Plays the connecting animation for a beat, then settles the outcome: from the scenario in
- * demo mode, from what the sync actually found otherwise.
+ * Runs the read behind [PullAndDigest] and settles the outcome from what it actually found,
+ * unless the dev panel forced one. Each beat waits its time or until the user skips, but the
+ * outcome always waits for the read itself.
  */
 @Composable
-private fun PairingEffect(
-    step: ConnectStep,
-    scenario: DemoScenario,
+private fun SyncEffect(
+    position: ConnectFlowPosition,
     data: ConnectFlowData,
-    actions: ConnectFlowActions
+    actions: ConnectFlowActions,
+    onPhase: (DigestPhase) -> Unit,
+    skipped: () -> Boolean
 ) {
     val latest by rememberUpdatedState(data)
-    LaunchedEffect(step) {
-        if (step != ConnectStep.PAIRING) return@LaunchedEffect
-        val demo = latest.demoMode
-        // a failing demo never touches data, so the watch stays disconnected afterwards
-        if (!demo || scenario.outcome == ConnectOutcome.Connected) actions.onStartSync()
-        delay(PAIRING_MIN_MILLIS)
+    LaunchedEffect(position.step) {
+        if (position.step != ConnectStep.SYNC) return@LaunchedEffect
+        val forced = position.forced
+        onPhase(DigestPhase.CHAIN)
+        // a forced read failure never touches data, so the watch stays disconnected
+        if (!forced.failsTheRead) actions.onStartSync()
+        // the read has to start before "loading" means anything
+        delay(READ_START_MILLIS)
+        beat(CHAIN_MILLIS - READ_START_MILLIS, skipped)
         snapshotFlow { latest.isLoading }.first { !it }
-        val result = if (demo) {
-            scenario.outcome
-        } else {
-            ConnectOutcomes.afterSync(latest.readFailed, latest.sources.size, latest.hasAccess)
+        val natural = ConnectOutcomes.afterSync(
+            latest.readFailed,
+            latest.sources.size,
+            latest.hasAccess || latest.sampleData
+        )
+        val outcome = forced.resolve(natural)
+        if (outcome is ConnectOutcome.Failed) {
+            actions.onOutcome(outcome)
+            return@LaunchedEffect
         }
-        actions.onOutcome(result)
+        onPhase(DigestPhase.DIGEST)
+        beat(DIGEST_MILLIS, skipped)
+        onPhase(DigestPhase.HAND_OFF)
+        beat(HAND_OFF_MILLIS, skipped)
+        actions.onOutcome(outcome)
     }
 }
 
-/** Access problems get the Health Connect walkthrough; everything else, the watch app one. */
-internal fun guideFor(outcome: ConnectOutcome?): WatchGuide =
-    if ((outcome as? ConnectOutcome.Failed)?.reason == ConnectFailure.ACCESS_DENIED) {
-        WatchGuide.ALLOW_ACCESS
-    } else {
-        WatchGuide.SHARE_WATCH
-    }
+/** Waits [millis], or less once [skipped] turns true. */
+private suspend fun beat(millis: Long, skipped: () -> Boolean) {
+    withTimeoutOrNull(millis) { snapshotFlow { skipped() }.first { it } }
+}
 
 @Composable
 internal fun FlowTitle(title: String, body: String, centered: Boolean = false) {
@@ -212,60 +222,7 @@ internal fun SecondaryAction(text: String, onClick: () -> Unit) {
     }
 }
 
-@Composable
-private fun DemoSetup(scenario: DemoScenario, actions: ConnectFlowActions) {
-    FlowTitle(
-        "Simulate a watch",
-        "Demo mode stands in for a real watch. Pick what should happen, and the app plays " +
-            "the same screens a user would see."
-    )
-    DemoScenario.entries.forEach { option ->
-        ScenarioTile(option, option == scenario) { actions.onScenario(option) }
-    }
-    PrimaryAction("Start simulated connection") { actions.onStep(ConnectStep.PAIRING) }
-}
-
-@Composable
-private fun ScenarioTile(option: DemoScenario, selected: Boolean, onClick: () -> Unit) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(20.dp),
-        color = if (selected) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerHigh
-        },
-        border = if (selected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            RadioButton(selected = selected, onClick = null)
-            Column(Modifier.padding(start = 12.dp)) {
-                Text(option.title, style = MaterialTheme.typography.titleMedium)
-                Text(
-                    option.detail,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun PairingStep() {
-    val message by produceState(PAIRING_MESSAGES.first()) {
-        PAIRING_MESSAGES.forEach { value = it; delay(PAIRING_MIN_MILLIS / PAIRING_MESSAGES.size) }
-    }
-    Spacer(Modifier.height(32.dp))
-    PairingAnimation(active = true)
-    Spacer(Modifier.height(16.dp))
-    FlowTitle("Connecting to your watch data provider", message, centered = true)
-    LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
-}
-
-private val PAIRING_MESSAGES = listOf(
-    "Finding Health Connect…",
-    "Checking FitNutrition's access…",
-    "Reading today's steps, heart rate and sleep…"
-)
+private const val READ_START_MILLIS = 500L
+private const val CHAIN_MILLIS = 1_200L
+private const val DIGEST_MILLIS = 1_300L
+private const val HAND_OFF_MILLIS = 1_100L

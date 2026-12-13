@@ -25,22 +25,18 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import sheridan.dheripu.fitnutrition.model.HealthMetrics
 import sheridan.dheripu.fitnutrition.model.health.ConnectFailure
 import sheridan.dheripu.fitnutrition.model.health.ConnectOutcome
 import sheridan.dheripu.fitnutrition.model.health.SourceDeviceKind
+import sheridan.dheripu.fitnutrition.ui.screens.SourceLineRow
 import sheridan.dheripu.fitnutrition.ui.screens.HealthText
 
 /** The words and buttons for each way a connection can fail. */
@@ -48,73 +44,45 @@ private data class FailureCopy(
     val icon: ImageVector,
     val title: String,
     val body: String,
-    val retry: String,
-    val dismiss: String
+    val fix: String
 )
 
 private fun copyFor(reason: ConnectFailure): FailureCopy = when (reason) {
     ConnectFailure.ACCESS_DENIED -> FailureCopy(
         Icons.Default.Block,
         "Couldn't connect your watch",
-        "Health Connect access wasn't allowed. FitNutrition needs it to read your watch's " +
-            "steps, heart rate and sleep.",
-        "Try again",
-        "Not now"
+        "Health Connect didn't allow FitNutrition to read your steps, heart rate and sleep.",
+        "Show me how"
     )
     ConnectFailure.NO_HEALTH_CONNECT -> FailureCopy(
         Icons.Default.GetApp,
         "Health Connect isn't on this phone",
-        "Your watch's data reaches FitNutrition through Health Connect. Install it from " +
-            "Google Play, then try again.",
-        "Get Health Connect",
-        "Not now"
+        "Your watch's data reaches FitNutrition through Health Connect, so install it first.",
+        "Get Health Connect"
     )
     ConnectFailure.READ_FAILED -> FailureCopy(
         Icons.Default.SyncProblem,
         "Your watch isn't responding",
-        "FitNutrition couldn't read your data from Health Connect. Open your watch's app " +
-            "so it syncs, then try again.",
-        "Try again",
-        "Not now"
+        "Health Connect didn't answer, so open your watch's app to let it sync and try again.",
+        "Try again"
     )
     ConnectFailure.NO_WATCH_DATA -> FailureCopy(
         Icons.Default.WatchOff,
         "Connected, but no watch found",
-        "Health Connect is linked, but no watch has sent it data today. Your watch's app " +
-            "needs to share with Health Connect first. We'll show you where to tap.",
-        "Check again",
-        "Finish for now"
+        "Health Connect is linked, but your watch's app hasn't shared anything with it today.",
+        "Show me how"
     )
 }
 
+/** One sentence on what went wrong and one button that fixes it. */
 @Composable
-internal fun FailedResult(
-    failure: ConnectOutcome.Failed,
-    demoMode: Boolean,
-    actions: ConnectFlowActions
-) {
+internal fun FailedResult(failure: ConnectOutcome.Failed, actions: ConnectFlowActions) {
     val copy = copyFor(failure.reason)
     ResultBadge(copy.icon, MaterialTheme.colorScheme.error, MaterialTheme.colorScheme.onError)
     FlowTitle(copy.title, copy.body, centered = true)
-    if (demoMode) {
-        Text(
-            "Simulated failure, demo mode",
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth()
-        )
-    }
-    if (failure.reason == ConnectFailure.NO_HEALTH_CONNECT) {
-        PrimaryAction(copy.retry) { actions.onRetry(failure) }
-    } else {
-        // after two refusals Android stops showing the request, so the walkthrough is the
-        // dependable route; a plain retry stays for anyone who already fixed it
-        PrimaryAction("Show me how") { actions.onStep(ConnectStep.GUIDE) }
-        SecondaryAction(copy.retry) { actions.onRetry(failure) }
-    }
+    PrimaryAction(copy.fix) { actions.onFix(failure) }
     TextButton(onClick = actions.onClose, modifier = Modifier.fillMaxWidth()) {
-        Text(copy.dismiss)
+        Text("Not now")
     }
 }
 
@@ -125,18 +93,13 @@ internal fun ConnectedResult(data: ConnectFlowData, actions: ConnectFlowActions)
     val name = watch?.deviceName ?: watch?.appName ?: "Your watch"
     ResultBadge(Icons.Default.Check, MaterialTheme.colorScheme.primary,
         MaterialTheme.colorScheme.onPrimary)
-    FlowTitle(
-        "$name connected",
-        when {
-            data.demoMode -> "Simulated in demo mode. No real watch is involved."
-            watch != null -> "Data comes from ${watch.appName} through Health Connect."
-            else -> "Connected through Health Connect."
-        },
-        centered = true
-    )
+    FlowTitle("$name connected", "Here is today so far.", centered = true)
     TodayStrip(data.metrics)
+    SourceLineRow(data.sourceLine, data.sampleData, actions.onViewProvider)
     PrimaryAction("Done", actions.onClose)
-    SecondaryAction("View data provider", actions.onViewProvider)
+    TextButton(onClick = actions.onViewProvider, modifier = Modifier.fillMaxWidth()) {
+        Text("View data provider")
+    }
 }
 
 /** Big round icon that pops in. */

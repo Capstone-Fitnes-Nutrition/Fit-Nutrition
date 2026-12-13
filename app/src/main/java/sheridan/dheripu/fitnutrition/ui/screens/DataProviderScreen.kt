@@ -171,7 +171,7 @@ private fun ProviderHero(state: WatchSyncState) {
 private fun StatusPill(state: WatchSyncState) {
     val (text, color) = when (state) {
         is WatchSyncState.Connected -> if (state.sampleData) {
-            "Showing sample data" to MaterialTheme.colorScheme.tertiary
+            "Simulated data (dev)" to MaterialTheme.colorScheme.tertiary
         } else {
             "Connected" to MaterialTheme.colorScheme.primary
         }
@@ -191,7 +191,8 @@ private fun StatusPill(state: WatchSyncState) {
 @Composable
 private fun FlowDiagram(sources: List<WatchSource>, sampleData: Boolean) {
     val watchLabel = when {
-        sampleData -> "Simulated Pixel Watch (demo mode)"
+        sampleData && sources.isNotEmpty() -> "${sources.first().label} (simulated, dev)"
+        sampleData -> "Simulated watch (dev)"
         sources.isNotEmpty() -> sources.first().label
         else -> "Fitbit, Pixel Watch, Galaxy Watch…"
     }

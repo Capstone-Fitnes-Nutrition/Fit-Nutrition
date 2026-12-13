@@ -32,10 +32,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,50 +57,51 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Surface
 import sheridan.dheripu.fitnutrition.model.health.WatchBrand
 
-/** Which walkthrough to show: getting a watch's app to share, or letting FitNutrition read. */
-enum class WatchGuide { SHARE_WATCH, ALLOW_ACCESS }
+/** The walkthrough's three screens, in order. */
+enum class WalkthroughStep { WATCH_APP, ALLOW_ACCESS, CHECKING }
 
 /**
- * One step and where on it to tap. [image] is a real screenshot of Health Connect; null means
+ * One screen and where on it to tap. [image] is a real screenshot of Health Connect; null means
  * the watch's own app, drawn from [WatchBrand.menuPath] because every brand's app differs.
  * Targets are fractions of the picture, so they hold at any size.
  */
-private data class GuideStep(
+private data class GuideScreen(
     @DrawableRes val image: Int?,
     val title: String,
-    val body: String,
+    val caption: String,
     val targets: List<Rect>,
-    val ratio: Float = SCREENSHOT_RATIO
+    val ratio: Float
 )
 
-private fun stepsFor(guide: WatchGuide, brand: WatchBrand): List<GuideStep> = when (guide) {
-    WatchGuide.SHARE_WATCH -> listOf(
-        GuideStep(
-            null,
-            "Open ${brand.companionApp}",
-            "Your watch syncs to its own app first. In that app, go to ${brand.pathText}.",
-            pathTargets(brand.menuPath.size),
-            ratio = MENU_RATIO
-        ),
-        GuideStep(
-            R.drawable.guide_hc_allow,
-            "Let it share with Health Connect",
-            "Health Connect asks what ${brand.companionApp} may save. Turn on Allow all, " +
-                "then tap Allow. Come back here and we check for your watch automatically.",
-            listOf(Rect(0.058f, 0.075f, 0.942f, 0.232f), Rect(0.758f, 0.861f, 0.922f, 0.934f)),
-            ratio = 900f / 1042f
-        )
+private fun screenFor(
+    step: WalkthroughStep,
+    brand: WatchBrand,
+    deniedBefore: Boolean
+): GuideScreen? = when (step) {
+    WalkthroughStep.WATCH_APP -> GuideScreen(
+        null,
+        "Open your watch's app and turn on Health Connect sharing.",
+        "In ${brand.companionApp}: ${brand.pathText}",
+        pathTargets(brand.menuPath.size),
+        MENU_RATIO
     )
-    WatchGuide.ALLOW_ACCESS -> listOf(
-        GuideStep(
+    // after a refusal Android stops showing the request, so we open FitNutrition's own page
+    WalkthroughStep.ALLOW_ACCESS -> if (deniedBefore) {
+        GuideScreen(
             R.drawable.guide_access_allow,
-            "Turn on Allow all",
-            "We open FitNutrition's page in Health Connect. Turn on Allow all, then come " +
-                "back. We check again automatically.",
+            "Allow FitNutrition to read your data.",
+            "In Health Connect: turn on Allow all, then come back",
             listOf(Rect(0.06f, 0.403f, 0.94f, 0.484f)),
-            ratio = 445f / 1000f
+            445f / 1000f
         )
+    } else GuideScreen(
+        R.drawable.guide_hc_allow,
+        "Allow FitNutrition to read your data.",
+        "In Health Connect: Allow all, then Allow",
+        listOf(Rect(0.058f, 0.075f, 0.942f, 0.232f), Rect(0.758f, 0.861f, 0.922f, 0.934f)),
+        900f / 1042f
     )
+    WalkthroughStep.CHECKING -> null
 }
 
 /** One target per menu row, in the same places [MenuPathScreen] draws the rows. */
@@ -113,68 +110,92 @@ private fun pathTargets(count: Int): List<Rect> = List(count) { row ->
     Rect(0.06f, top, 0.94f, top + PATH_ROW_HEIGHT)
 }
 
+/** What the walkthrough asks the screen to do. */
+class WalkthroughActions(
+    val onBrand: (WatchBrand) -> Unit,
+    /** The step's one button: open the watch app, open Health Connect, or check now. */
+    val onAction: () -> Unit,
+    val onBack: () -> Unit,
+    val onSkip: () -> Unit
+)
+
 /**
- * A walkthrough with pictures of the other app and a spotlight on each place to tap.
- * [onAction] opens that app for the chosen watch; [onCheckAgain] is for when the user already
- * did it.
+ * Three screens, one sentence and one button each, with pictures of the other app and a
+ * spotlight on each place to tap. Spotlights stay on our own pictures: Android doesn't let an
+ * app draw over another app without an accessibility permission.
  */
 @Composable
-internal fun WatchGuideStep(
-    guide: WatchGuide,
-    onAction: (WatchBrand) -> Unit,
-    onCheckAgain: () -> Unit
+internal fun Walkthrough(
+    step: WalkthroughStep,
+    brand: WatchBrand,
+    deniedBefore: Boolean,
+    actions: WalkthroughActions
 ) {
-    var brand by rememberSaveable { mutableStateOf(WatchBrand.FITBIT) }
-    val steps = stepsFor(guide, brand)
-    var index by rememberSaveable(guide) { mutableIntStateOf(0) }
-    val step = steps[index.coerceIn(steps.indices)]
-
     Text(
-        if (steps.size > 1) "STEP ${index + 1} OF ${steps.size}" else "ONE STEP IN HEALTH CONNECT",
+        "STEP ${step.ordinal + 1} OF ${WalkthroughStep.entries.size}",
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.primary
     )
-    if (guide == WatchGuide.SHARE_WATCH) BrandPicker(brand) { brand = it }
+    if (step == WalkthroughStep.WATCH_APP) BrandPicker(brand, actions.onBrand)
     AnimatedContent(
         targetState = step,
         transitionSpec = { fadeIn() togetherWith fadeOut() },
-        label = "guideStep"
+        label = "walkthroughStep"
     ) { shown ->
+        val screen = screenFor(shown, brand, deniedBefore)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                shown.title,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.SemiBold
-            )
-            Text(
-                shown.body,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Spotlight(shown.targets, shown.ratio, Modifier.height(330.dp)) {
-                    if (shown.image != null) {
-                        Image(
-                            painterResource(shown.image),
-                            contentDescription = null,
-                            contentScale = ContentScale.FillBounds,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    } else {
-                        MenuPathScreen(brand)
+            if (screen == null) {
+                CheckingScreen()
+            } else {
+                Text(
+                    screen.title,
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    screen.caption,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    val height = if (screen.image == null) 260.dp else 320.dp
+                    Spotlight(screen.targets, screen.ratio, Modifier.height(height)) {
+                        if (screen.image != null) {
+                            Image(
+                                painterResource(screen.image),
+                                contentDescription = null,
+                                contentScale = ContentScale.FillBounds,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            MenuPathScreen(brand)
+                        }
                     }
                 }
             }
         }
     }
-    if (steps.size > 1) StepNav(index, steps.size) { index = it }
-    PrimaryAction(actionLabel(guide, brand)) { onAction(brand) }
-    SecondaryAction("I've done it, check again", onCheckAgain)
+    PrimaryAction(actionLabel(step, brand), actions.onAction)
+    StepNav(step, actions)
 }
 
-private fun actionLabel(guide: WatchGuide, brand: WatchBrand): String = when {
-    guide == WatchGuide.ALLOW_ACCESS || brand.packageName == null -> "Open Health Connect"
+private fun actionLabel(step: WalkthroughStep, brand: WatchBrand): String = when {
+    step == WalkthroughStep.CHECKING -> "Check now"
+    step == WalkthroughStep.ALLOW_ACCESS || brand.packageName == null -> "Open Health Connect"
     else -> "Open ${brand.companionApp}"
+}
+
+/** Step 3 needs no picture: the user is back, and the check starts on its own. */
+@Composable
+private fun CheckingScreen() {
+    Text(
+        "You're back. Let's check for data.",
+        style = MaterialTheme.typography.headlineSmall,
+        fontWeight = FontWeight.SemiBold
+    )
+    Box(Modifier.fillMaxWidth().padding(vertical = 32.dp)) {
+        PairingAnimation(active = true)
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -200,7 +221,7 @@ private fun MenuPathScreen(brand: WatchBrand) {
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.fillMaxWidth(0.88f).align(Alignment.TopCenter)
-                .padding(top = 28.dp)
+                .padding(top = 16.dp)
         )
         BoxWithConstraints(Modifier.fillMaxSize()) {
             brand.menuPath.forEachIndexed { row, label ->
@@ -213,8 +234,18 @@ private fun MenuPathScreen(brand: WatchBrand) {
                         .width(maxWidth * 0.88f)
                         .height(maxHeight * PATH_ROW_HEIGHT)
                 ) {
-                    Box(Modifier.padding(horizontal = 12.dp), Alignment.CenterStart) {
-                        Text(label, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                    Row(
+                        Modifier.padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            label,
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1,
+                            modifier = Modifier.weight(1f)
+                        )
+                        // the last row is the sharing switch itself
+                        if (row == brand.menuPath.lastIndex) MiniSwitch()
                     }
                 }
             }
@@ -222,24 +253,41 @@ private fun MenuPathScreen(brand: WatchBrand) {
     }
 }
 
+/** A small switch in the off position, drawn so it fits a row of the picture. */
 @Composable
-private fun StepNav(index: Int, count: Int, onIndex: (Int) -> Unit) {
+private fun MiniSwitch() {
+    Box(
+        Modifier.size(width = 34.dp, height = 20.dp)
+            .border(2.dp, MaterialTheme.colorScheme.outline, CircleShape)
+            .padding(4.dp),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Box(Modifier.size(12.dp).clip(CircleShape).background(MaterialTheme.colorScheme.outline))
+    }
+}
+
+@Composable
+private fun StepNav(step: WalkthroughStep, actions: WalkthroughActions) {
+    val index = step.ordinal
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onClick = { onIndex(index - 1) }, enabled = index > 0) { Text("Back") }
+        TextButton(onClick = actions.onBack) { Text("Back") }
         Row(
             Modifier.weight(1f),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
         ) {
-            repeat(count) { dot ->
+            repeat(WalkthroughStep.entries.size) { dot ->
                 Box(
                     Modifier.size(if (dot == index) 10.dp else 8.dp).clip(CircleShape).background(
-                        if (dot == index) MaterialTheme.colorScheme.primary
+                        if (dot <= index) MaterialTheme.colorScheme.primary
                         else MaterialTheme.colorScheme.outlineVariant
                     )
                 )
             }
         }
-        TextButton(onClick = { onIndex(index + 1) }, enabled = index < count - 1) { Text("Next") }
+        // step 3 moves on by itself, so there is nothing left to skip
+        TextButton(onClick = actions.onSkip, enabled = step != WalkthroughStep.CHECKING) {
+            Text("Skip, I've done this")
+        }
     }
 }
 
@@ -310,8 +358,7 @@ private fun Spotlight(
 }
 
 private const val TAP_MILLIS = 1_600
-private const val SCREENSHOT_RATIO = 1080f / 2400f
-private const val MENU_RATIO = 0.62f
-private const val PATH_FIRST_ROW = 0.2f
-private const val PATH_ROW_STEP = 0.13f
-private const val PATH_ROW_HEIGHT = 0.08f
+private const val MENU_RATIO = 1f
+private const val PATH_FIRST_ROW = 0.24f
+private const val PATH_ROW_STEP = 0.2f
+private const val PATH_ROW_HEIGHT = 0.15f

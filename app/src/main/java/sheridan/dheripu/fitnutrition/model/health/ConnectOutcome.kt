@@ -41,35 +41,3 @@ object ConnectOutcomes {
         else -> ConnectOutcome.Connected
     }
 }
-
-/**
- * Demo mode stands in for a real watch. Each scenario plays the same screens a real attempt
- * would, so a presentation can show both a working connection and the failures.
- */
-enum class DemoScenario(val title: String, val detail: String, val outcome: ConnectOutcome) {
-    CONNECTS(
-        "Watch connects",
-        "A simulated Pixel Watch syncs a week of data.",
-        ConnectOutcome.Connected
-    ),
-    ACCESS_DENIED(
-        "User denies access",
-        "As if Don't allow was tapped in Health Connect.",
-        ConnectOutcome.Failed(ConnectFailure.ACCESS_DENIED)
-    ),
-    NO_WATCH(
-        "No watch found",
-        "Health Connect works but no watch has sent data.",
-        ConnectOutcome.Failed(ConnectFailure.NO_WATCH_DATA)
-    ),
-    NOT_RESPONDING(
-        "Watch stops responding",
-        "Reading the watch's data fails partway through.",
-        ConnectOutcome.Failed(ConnectFailure.READ_FAILED)
-    ),
-    NO_HEALTH_CONNECT(
-        "Health Connect missing",
-        "As on a phone without Health Connect installed.",
-        ConnectOutcome.Failed(ConnectFailure.NO_HEALTH_CONNECT)
-    )
-}
