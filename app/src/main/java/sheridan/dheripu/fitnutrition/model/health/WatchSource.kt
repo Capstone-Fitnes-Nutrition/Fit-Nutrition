@@ -63,9 +63,10 @@ object WatchSources {
     /** One entry per app and device, watches first, so the screen leads with the watch. */
     fun merge(sources: List<WatchSource>): List<WatchSource> =
         sources.distinctBy { it.packageName to it.deviceName }
-            .sortedWith(compareBy({ it.deviceKind.rank() }, { it.appName }))
+            .sortedWith(compareBy({ rank(it.deviceKind) }, { it.appName }))
 
-    private fun SourceDeviceKind.rank(): Int = when (this) {
+    /** Sort order for devices on screen: watches first, the phone last. */
+    fun rank(kind: SourceDeviceKind): Int = when (kind) {
         SourceDeviceKind.WATCH -> 0
         SourceDeviceKind.BAND -> 1
         SourceDeviceKind.RING -> 2

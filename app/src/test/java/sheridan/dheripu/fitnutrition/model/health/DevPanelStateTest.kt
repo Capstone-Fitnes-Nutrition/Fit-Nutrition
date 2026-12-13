@@ -105,4 +105,30 @@ class DevPanelStateTest {
         assertEquals("Samsung Health", source.appName)
         assertEquals(WatchSources.SAMPLE_PACKAGE, source.packageName)
     }
+
+    @Test
+    fun oneDeviceSendsEverything() {
+        val state = DevPanelState()
+        assertEquals(TrackedMetric.entries.toSet(), state.watchMetrics)
+        assertTrue(state.secondDeviceMetrics.isEmpty())
+        TrackedMetric.entries.forEach { assertEquals(state.watch, state.deviceFor(it)) }
+    }
+
+    @Test
+    fun aSecondDeviceTakesTheNight() {
+        val state = DevPanelState(secondDevice = SimulatedWatch.OURA)
+        assertEquals(setOf(TrackedMetric.STEPS), state.watchMetrics)
+        assertEquals(
+            setOf(TrackedMetric.SLEEP, TrackedMetric.RESTING_HEART_RATE),
+            state.secondDeviceMetrics
+        )
+        assertEquals(SimulatedWatch.PIXEL_WATCH, state.deviceFor(TrackedMetric.STEPS))
+        assertEquals(SimulatedWatch.OURA, state.deviceFor(TrackedMetric.SLEEP))
+    }
+
+    @Test
+    fun clearingKeepsTheSecondDevice() {
+        val state = DevPanelState(secondDevice = SimulatedWatch.OURA).cleared()
+        assertEquals(SimulatedWatch.OURA, state.secondDevice)
+    }
 }

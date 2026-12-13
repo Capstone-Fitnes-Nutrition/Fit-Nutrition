@@ -64,4 +64,14 @@ class DataSourceLineTest {
     fun sampleModeWinsEvenWithARealLookingSource() {
         assertTrue(DataSourceLine.text(true, listOf(pixel)).startsWith("Simulated data (dev)"))
     }
+
+    @Test
+    fun moreThanOneDeviceIsCounted() {
+        val watch = WatchSource("com.fitbit.FitbitMobile", "Fitbit", "Google Pixel Watch 2")
+        val ring = WatchSource("com.ouraring.oura", "Oura", "Oura Ring")
+        assertEquals(
+            "Data provided by Health Connect · from Google Pixel Watch 2 via Fitbit + 1 more",
+            DataSourceLine.text(sampleData = false, sources = listOf(watch, ring))
+        )
+    }
 }

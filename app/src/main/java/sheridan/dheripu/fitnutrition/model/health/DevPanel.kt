@@ -115,8 +115,22 @@ enum class ForcedOutcome(val title: String, val failure: ConnectFailure?) {
 data class DevPanelState(
     val watch: SimulatedWatch = SimulatedWatch.PIXEL_WATCH,
     val scenario: HealthScenario = HealthScenario.NORMAL_WEEK,
-    val outcome: ForcedOutcome = ForcedOutcome.AS_IT_HAPPENS
+    val outcome: ForcedOutcome = ForcedOutcome.AS_IT_HAPPENS,
+    /** A second device worn at night, such as a ring; null for one device only. */
+    val secondDevice: SimulatedWatch? = null
 ) {
+    /** What the main watch sends. With a second device on, that one takes the night. */
+    val watchMetrics: Set<TrackedMetric>
+        get() = if (secondDevice == null) TrackedMetric.entries.toSet() else setOf(TrackedMetric.STEPS)
+
+    /** What the second device sends: sleep and the resting heart rate taken overnight. */
+    val secondDeviceMetrics: Set<TrackedMetric>
+        get() = if (secondDevice == null) emptySet() else NIGHT_METRICS
+
+    /** Which simulated device sends [metric]. */
+    fun deviceFor(metric: TrackedMetric): SimulatedWatch =
+        secondDevice?.takeIf { metric in NIGHT_METRICS } ?: watch
+
     /** The outcome for the run that is starting, and the panel after it is used up. */
     fun takeOutcome(): Pair<ForcedOutcome, DevPanelState> =
         outcome to copy(outcome = ForcedOutcome.AS_IT_HAPPENS)
@@ -125,3 +139,5 @@ data class DevPanelState(
     fun cleared(): DevPanelState =
         copy(scenario = HealthScenario.NORMAL_WEEK, outcome = ForcedOutcome.AS_IT_HAPPENS)
 }
+
+private val NIGHT_METRICS = setOf(TrackedMetric.SLEEP, TrackedMetric.RESTING_HEART_RATE)
