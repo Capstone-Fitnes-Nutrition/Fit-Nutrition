@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import sheridan.dheripu.fitnutrition.model.health.DeviceOverview
@@ -169,6 +170,73 @@ private fun MetricSourceRow(source: MetricSource) {
             }
         }
     }
+}
+
+/**
+ * One line per device for the watch card: what it is, what it sends as small icons, and when
+ * it last sent data. A number two devices recorded gets one line on which one counted.
+ */
+@Composable
+fun DeviceGlance(overview: DeviceOverview, modifier: Modifier = Modifier) {
+    if (overview.devices.isEmpty()) return
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        overview.devices.forEach { device ->
+            GlanceRow(device, overview.todayStartMillis)
+        }
+        overview.today.filter { it.hasOverlap }.forEach { source ->
+            val skipped = source.devices - source.counted.toSet()
+            Text(
+                "${source.metric.label} counted from " +
+                    source.counted.joinToString(" and ") { it.shortName() } +
+                    ", not " + skipped.joinToString { it.shortName() },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun GlanceRow(device: TrackedDevice, todayStart: Long) {
+    val quiet = device.quietToday(todayStart)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Icon(
+            iconFor(device.source.deviceKind),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(20.dp)
+        )
+        Text(
+            device.source.shortName(),
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        TrackedMetric.entries.filter { it in device.metrics }.forEach { metric ->
+            Icon(
+                iconFor(metric),
+                contentDescription = metric.label,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(16.dp)
+            )
+        }
+        Text(
+            glanceTime(device, todayStart),
+            style = MaterialTheme.typography.labelMedium,
+            color = if (quiet) MaterialTheme.colorScheme.error
+            else MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+private fun glanceTime(device: TrackedDevice, todayStart: Long): String {
+    val at = Instant.ofEpochMilli(device.lastDataMillis).atZone(ZoneId.systemDefault())
+    return if (device.quietToday(todayStart)) at.format(DAY_FORMAT) else at.format(TIME_FORMAT)
 }
 
 private fun WatchSource.shortName(): String = deviceName ?: appName

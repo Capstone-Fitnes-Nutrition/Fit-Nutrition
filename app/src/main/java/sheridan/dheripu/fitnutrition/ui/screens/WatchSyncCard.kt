@@ -43,6 +43,8 @@ import androidx.compose.ui.unit.dp
 import sheridan.dheripu.fitnutrition.model.health.SourceDeviceKind
 import sheridan.dheripu.fitnutrition.model.health.WatchSource
 import sheridan.dheripu.fitnutrition.model.health.WatchSources
+import sheridan.dheripu.fitnutrition.model.health.DeviceOverview
+import sheridan.dheripu.fitnutrition.ui.screens.watch.DeviceGlance
 import sheridan.dheripu.fitnutrition.ui.screens.watch.PairingAnimation
 
 /** What the watch card shows. */
@@ -55,7 +57,9 @@ sealed interface WatchSyncState {
         val sources: List<WatchSource>,
         val lastSync: String,
         val sampleData: Boolean,
-        val syncing: Boolean = false
+        val syncing: Boolean = false,
+        /** Every device with data this week, shown as one line each. */
+        val devices: DeviceOverview = DeviceOverview.EMPTY
     ) : WatchSyncState
 }
 
@@ -153,6 +157,7 @@ private fun ConnectedWatch(
                     Icon(Icons.Default.LinkOff, contentDescription = "Disconnect watch")
                 }
             }
+            DeviceGlance(state.devices)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 CardAction("Sync", Icons.Default.Sync, onSync, Modifier.weight(1f), state.syncing)
                 CardAction("Data provider", Icons.Default.Favorite, onShowProvider,
