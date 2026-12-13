@@ -69,6 +69,11 @@ ALIASES = {
     'triceps dip': '0814', 'dip': '0814', 'chest dip': '0251', 'back extension': '0489',
     'bench press - close grip (barbell)': '0030', 'bench press': '0025',
     'seated row (machine)': '0861', 'butterfly (pec deck)': '0596', 'face pull': '0203',
+    'back squat (barbell)': '0043', 'barbell back squat': '0043', 'incline bench press': '0047',
+    'lateral raise (dambıl)': '0334', 'decline bench press (barbell)': None,
+    'decline bench press (smith machine)': None, 'calf extension (machine)': None,
+    'front raise (barbell)': None, 'reverse curl (dumbbell)': None,
+    'standing calf raise (bodyweight)': None,
     'good morning (barbell)': '0044', 'kettlebell swing': '0549', 'thruster (barbell)': '3305',
 }
 GENERAL_GOAL = 'strength_and_hypertrophy'
@@ -132,7 +137,7 @@ def build_mapper(model: dict, crosswalk: Path):
     cache = {}
 
     def to_id(raw: str):
-        if raw not in cache and raw.strip().lower() in ALIASES:
+        if raw not in cache and raw.strip().lower() in ALIASES:  # None = checked, no match
             cache[raw] = ALIASES[raw.strip().lower()]
         if raw not in cache:
             hit = difflib.get_close_matches(norm(raw), by_name, n=1, cutoff=MATCH_CUTOFF)

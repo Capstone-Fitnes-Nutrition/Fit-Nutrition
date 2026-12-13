@@ -1,0 +1,821 @@
+{
+ "audit": {
+  "files": 395,
+  "accounts": 175,
+  "sessions_logged": 7960,
+  "exercise_entries": 38554,
+  "exercise_entries_mapped": 23151,
+  "sessions_too_long": 3,
+  "sessions_bad_date": 377,
+  "sessions_duplicate": 196,
+  "lifters_kept": 133,
+  "distinct_names": 1123,
+  "distinct_names_mapped": 146
+ },
+ "fuzzy_matches_to_check": [
+  [
+   "Back Extension (Machine)",
+   "0573"
+  ],
+  [
+   "Barbell Bench Press",
+   "0025"
+  ],
+  [
+   "Barbell Deadlift",
+   "0032"
+  ],
+  [
+   "Bench Press (Bar)",
+   "0025"
+  ],
+  [
+   "Bench Press, Flat (Barbell)",
+   "0025"
+  ],
+  [
+   "Bent Over Row (Dumbbell)",
+   "0293"
+  ],
+  [
+   "Cable Kickback",
+   "0860"
+  ],
+  [
+   "Cable Lateral Raise",
+   "0178"
+  ],
+  [
+   "Calf Raise (Standing)",
+   "0605"
+  ],
+  [
+   "Concentration Curl (Dumbbell)",
+   "0297"
+  ],
+  [
+   "Decline Bench Press (Dumbbell)",
+   "0301"
+  ],
+  [
+   "Dumbbell Bench Press",
+   "0289"
+  ],
+  [
+   "Dumbbell Lateral Raise",
+   "0334"
+  ],
+  [
+   "Dumbbell Shoulder Press",
+   "0405"
+  ],
+  [
+   "Dumbbell Shrug",
+   "0406"
+  ],
+  [
+   "Dumbbell Step Up",
+   "0431"
+  ],
+  [
+   "Dumbell Side Bends",
+   "0407"
+  ],
+  [
+   "Front Raise (Cable)",
+   "0162"
+  ],
+  [
+   "Hack Squat (Barbell)",
+   "0046"
+  ],
+  [
+   "Incline Bench Press (Bar)",
+   "0047"
+  ],
+  [
+   "Incline Bench Press (Damb\u0131l)",
+   "0314"
+  ],
+  [
+   "Incline Bench Press (Smith Machine)",
+   "0757"
+  ],
+  [
+   "Incline Chest Fly (Dumbbell)",
+   "0319"
+  ],
+  [
+   "Incline Chest Press",
+   "1299"
+  ],
+  [
+   "Incline Chest Press (Machine)",
+   "1299"
+  ],
+  [
+   "Incline Chest Press (Smith Machine)",
+   "0757"
+  ],
+  [
+   "Incline Curl (Dumbbell)",
+   "0318"
+  ],
+  [
+   "Incline Press (Dumbbell)",
+   "0314"
+  ],
+  [
+   "Incline Press (Machine)",
+   "1299"
+  ],
+  [
+   "Incline Row (Dumbbell)",
+   "0327"
+  ],
+  [
+   "Lunge (Barbell)",
+   "0054"
+  ],
+  [
+   "Lying Triceps Extension: Skull Crusher",
+   "0060"
+  ],
+  [
+   "Preacher Curl (Dumbbell)",
+   "0372"
+  ],
+  [
+   "Preacher Curl (EZ Bar)",
+   "0070"
+  ],
+  [
+   "Pullover (Dumbbell)",
+   "0375"
+  ],
+  [
+   "Reverse Crunch",
+   "0872"
+  ],
+  [
+   "Reverse Curl (Barbell)",
+   "0080"
+  ],
+  [
+   "Reverse Grip Lat Pulldown",
+   "0673"
+  ],
+  [
+   "Seated Lateral Raise (Dumbbell)",
+   "0334"
+  ],
+  [
+   "Seated Overhead Press (Barbell)",
+   "0091"
+  ],
+  [
+   "Seated Wide-Grip Row (Cable)",
+   "0218"
+  ],
+  [
+   "Side Bend (Dumbbell)",
+   "0407"
+  ],
+  [
+   "Single Leg Romanian Deadlift (Dumbbell)",
+   "1757"
+  ],
+  [
+   "Smith Machine Bench Press",
+   "0757"
+  ],
+  [
+   "Smith Machine Incline Bench Press",
+   "0757"
+  ],
+  [
+   "Squat (Dumbbell)",
+   "0413"
+  ],
+  [
+   "Standing Calf Raise",
+   "0605"
+  ],
+  [
+   "Standing Calf Raise (Barbell)",
+   "1372"
+  ],
+  [
+   "Standing Calf Raise (Dumbbell)",
+   "0417"
+  ],
+  [
+   "Stiff Leg Deadlift (Barbell)",
+   "0116"
+  ],
+  [
+   "Tricep Dip",
+   "0814"
+  ],
+  [
+   "Triceps Extension (Barbell)",
+   "0061"
+  ],
+  [
+   "Upright Row (Dumbbell)",
+   "0437"
+  ]
+ ],
+ "candidates": 118,
+ "A_by_lifter": {
+  "popularity": {
+   "cases": 22179,
+   "lifters": 133,
+   "top1": 0.056,
+   "HR10": 0.387,
+   "HR10_95ci": [
+    0.329,
+    0.453
+   ],
+   "HR10_per_lifter": 0.489,
+   "NDCG10": 0.199,
+   "MRR": 0.165,
+   "median_rank": 18.0,
+   "coverage_top10": 0.13559322033898305
+  },
+  "done before": {
+   "cases": 22179,
+   "lifters": 133,
+   "top1": 0.085,
+   "HR10": 0.574,
+   "HR10_95ci": [
+    0.508,
+    0.655
+   ],
+   "HR10_per_lifter": 0.626,
+   "NDCG10": 0.296,
+   "MRR": 0.234,
+   "median_rank": 8.0,
+   "coverage_top10": 0.7711864406779662
+  },
+  "repeat recent": {
+   "cases": 22179,
+   "lifters": 133,
+   "top1": 0.124,
+   "HR10": 0.671,
+   "HR10_95ci": [
+    0.603,
+    0.736
+   ],
+   "HR10_per_lifter": 0.649,
+   "NDCG10": 0.355,
+   "MRR": 0.275,
+   "median_rank": 7.0,
+   "coverage_top10": 0.8220338983050848
+  },
+  "shipped": {
+   "cases": 22179,
+   "lifters": 133,
+   "top1": 0.113,
+   "HR10": 0.526,
+   "HR10_95ci": [
+    0.471,
+    0.584
+   ],
+   "HR10_per_lifter": 0.604,
+   "NDCG10": 0.297,
+   "MRR": 0.245,
+   "median_rank": 9.0,
+   "coverage_top10": 0.940677966101695
+  },
+  "refit": {
+   "cases": 22179,
+   "lifters": 133,
+   "top1": 0.143,
+   "HR10": 0.677,
+   "HR10_95ci": [
+    0.617,
+    0.741
+   ],
+   "HR10_per_lifter": 0.72,
+   "NDCG10": 0.383,
+   "MRR": 0.309,
+   "median_rank": 5.5,
+   "coverage_top10": 0.923728813559322
+  }
+ },
+ "A_by_lifter_folds": [
+  {
+   "alpha": 4.0,
+   "weights": [
+    0.974,
+    0.154,
+    0.847
+   ]
+  },
+  {
+   "alpha": 0.5,
+   "weights": [
+    0.737,
+    0.121,
+    0.896
+   ]
+  },
+  {
+   "alpha": 4.0,
+   "weights": [
+    0.947,
+    0.155,
+    0.854
+   ]
+  },
+  {
+   "alpha": 2.0,
+   "weights": [
+    0.891,
+    0.128,
+    0.88
+   ]
+  },
+  {
+   "alpha": 4.0,
+   "weights": [
+    1.007,
+    0.119,
+    0.864
+   ]
+  }
+ ],
+ "A_by_position_HR10": {
+  "popularity": {
+   "first pick": 0.522,
+   "second": 0.423,
+   "third+": 0.289
+  },
+  "done before": {
+   "first pick": 0.69,
+   "second": 0.579,
+   "third+": 0.505
+  },
+  "repeat recent": {
+   "first pick": 0.728,
+   "second": 0.662,
+   "third+": 0.644
+  },
+  "shipped": {
+   "first pick": 0.665,
+   "second": 0.498,
+   "third+": 0.462
+  },
+  "refit": {
+   "first pick": 0.69,
+   "second": 0.683,
+   "third+": 0.667
+  }
+ },
+ "A_paired": {
+  "refit vs shipped": {
+   "diff": 0.151,
+   "ci95": [
+    0.122,
+    0.184
+   ],
+   "share_below_0": 0.0
+  },
+  "refit vs repeat recent": {
+   "diff": 0.006,
+   "ci95": [
+    -0.059,
+    0.072
+   ],
+   "share_below_0": 0.4205
+  },
+  "shipped vs repeat recent": {
+   "diff": -0.145,
+   "ci95": [
+    -0.209,
+    -0.076
+   ],
+   "share_below_0": 1.0
+  },
+  "refit vs shipped, first pick only": {
+   "diff": 0.024,
+   "ci95": [
+    0.009,
+    0.043
+   ],
+   "share_below_0": 0.0
+  }
+ },
+ "A_robustness_refit_vs_shipped": {
+  "strong only": {
+   "diff": 0.146,
+   "ci95": [
+    0.117,
+    0.178
+   ],
+   "share_below_0": 0.0
+  },
+  "hevy only": {
+   "diff": 0.167,
+   "ci95": [
+    0.094,
+    0.254
+   ],
+   "share_below_0": 0.0
+  },
+  "without the 10 heaviest loggers": {
+   "diff": 0.189,
+   "ci95": [
+    0.154,
+    0.225
+   ],
+   "share_below_0": 0.0
+  }
+ },
+ "B_temporal": {
+  "popularity": {
+   "cases": 4478,
+   "lifters": 76,
+   "top1": 0.056,
+   "HR10": 0.389,
+   "HR10_95ci": [
+    0.336,
+    0.453
+   ],
+   "HR10_per_lifter": 0.418,
+   "NDCG10": 0.197,
+   "MRR": 0.161,
+   "median_rank": 18.5,
+   "coverage_top10": 0.13559322033898305
+  },
+  "done before": {
+   "cases": 4478,
+   "lifters": 76,
+   "top1": 0.078,
+   "HR10": 0.533,
+   "HR10_95ci": [
+    0.468,
+    0.62
+   ],
+   "HR10_per_lifter": 0.627,
+   "NDCG10": 0.272,
+   "MRR": 0.217,
+   "median_rank": 9.0,
+   "coverage_top10": 0.5847457627118644
+  },
+  "repeat recent": {
+   "cases": 4478,
+   "lifters": 76,
+   "top1": 0.126,
+   "HR10": 0.679,
+   "HR10_95ci": [
+    0.592,
+    0.759
+   ],
+   "HR10_per_lifter": 0.682,
+   "NDCG10": 0.363,
+   "MRR": 0.282,
+   "median_rank": 6.5,
+   "coverage_top10": 0.788135593220339
+  },
+  "shipped": {
+   "cases": 4478,
+   "lifters": 76,
+   "top1": 0.113,
+   "HR10": 0.5,
+   "HR10_95ci": [
+    0.446,
+    0.561
+   ],
+   "HR10_per_lifter": 0.554,
+   "NDCG10": 0.283,
+   "MRR": 0.237,
+   "median_rank": 10.5,
+   "coverage_top10": 0.923728813559322
+  },
+  "refit": {
+   "cases": 4478,
+   "lifters": 76,
+   "top1": 0.163,
+   "HR10": 0.722,
+   "HR10_95ci": [
+    0.673,
+    0.773
+   ],
+   "HR10_per_lifter": 0.756,
+   "NDCG10": 0.414,
+   "MRR": 0.334,
+   "median_rank": 5.0,
+   "coverage_top10": 0.7966101694915254
+  }
+ },
+ "B_temporal_paired": {
+  "refit vs shipped": {
+   "diff": 0.222,
+   "ci95": [
+    0.172,
+    0.267
+   ],
+   "share_below_0": 0.0
+  },
+  "refit vs repeat recent": {
+   "diff": 0.042,
+   "ci95": [
+    -0.022,
+    0.111
+   ],
+   "share_below_0": 0.104
+  }
+ },
+ "learner_with_shipped_prior": {
+  "grid_on_tuning_lifters": [
+   {
+    "general_precision": 25.0,
+    "equipment_precision": 4.0,
+    "explore": 0.0,
+    "negatives": true,
+    "HR10": 0.502
+   },
+   {
+    "general_precision": 25.0,
+    "equipment_precision": 4.0,
+    "explore": 0.0,
+    "negatives": false,
+    "HR10": 0.43
+   },
+   {
+    "general_precision": 25.0,
+    "equipment_precision": 4.0,
+    "explore": 0.1,
+    "negatives": true,
+    "HR10": 0.512
+   },
+   {
+    "general_precision": 25.0,
+    "equipment_precision": 4.0,
+    "explore": 0.1,
+    "negatives": false,
+    "HR10": 0.121
+   },
+   {
+    "general_precision": 100.0,
+    "equipment_precision": 25.0,
+    "explore": 0.0,
+    "negatives": true,
+    "HR10": 0.493
+   },
+   {
+    "general_precision": 100.0,
+    "equipment_precision": 25.0,
+    "explore": 0.0,
+    "negatives": false,
+    "HR10": 0.466
+   },
+   {
+    "general_precision": 100.0,
+    "equipment_precision": 25.0,
+    "explore": 0.1,
+    "negatives": true,
+    "HR10": 0.511
+   },
+   {
+    "general_precision": 100.0,
+    "equipment_precision": 25.0,
+    "explore": 0.1,
+    "negatives": false,
+    "HR10": 0.229
+   },
+   {
+    "general_precision": 1000.0,
+    "equipment_precision": 100.0,
+    "explore": 0.0,
+    "negatives": true,
+    "HR10": 0.483
+   },
+   {
+    "general_precision": 1000.0,
+    "equipment_precision": 100.0,
+    "explore": 0.0,
+    "negatives": false,
+    "HR10": 0.508
+   },
+   {
+    "general_precision": 1000.0,
+    "equipment_precision": 100.0,
+    "explore": 0.1,
+    "negatives": true,
+    "HR10": 0.502
+   },
+   {
+    "general_precision": 1000.0,
+    "equipment_precision": 100.0,
+    "explore": 0.1,
+    "negatives": false,
+    "HR10": 0.462
+   },
+   {
+    "general_precision": 10000.0,
+    "equipment_precision": 1000.0,
+    "explore": 0.0,
+    "negatives": true,
+    "HR10": 0.525
+   },
+   {
+    "general_precision": 10000.0,
+    "equipment_precision": 1000.0,
+    "explore": 0.0,
+    "negatives": false,
+    "HR10": 0.539
+   },
+   {
+    "general_precision": 10000.0,
+    "equipment_precision": 1000.0,
+    "explore": 0.1,
+    "negatives": true,
+    "HR10": 0.525
+   },
+   {
+    "general_precision": 10000.0,
+    "equipment_precision": 1000.0,
+    "explore": 0.1,
+    "negatives": false,
+    "HR10": 0.537
+   }
+  ],
+  "chosen": {
+   "general_precision": 10000.0,
+   "equipment_precision": 1000.0,
+   "explore": 0.0,
+   "negatives": false
+  },
+  "test_lifters": 67,
+  "fixed_weights": {
+   "1-5": 0.559,
+   "16-30": 0.558,
+   "31+": 0.501,
+   "6-15": 0.603
+  },
+  "learner_app_settings": {
+   "1-5": 0.361,
+   "16-30": 0.53,
+   "31+": 0.445,
+   "6-15": 0.542
+  },
+  "learner_tuned": {
+   "1-5": 0.559,
+   "16-30": 0.559,
+   "31+": 0.504,
+   "6-15": 0.602
+  }
+ },
+ "learner_with_refit_prior": {
+  "grid_on_tuning_lifters": [
+   {
+    "general_precision": 25.0,
+    "equipment_precision": 4.0,
+    "explore": 0.0,
+    "negatives": true,
+    "HR10": 0.738
+   },
+   {
+    "general_precision": 25.0,
+    "equipment_precision": 4.0,
+    "explore": 0.0,
+    "negatives": false,
+    "HR10": 0.726
+   },
+   {
+    "general_precision": 25.0,
+    "equipment_precision": 4.0,
+    "explore": 0.1,
+    "negatives": true,
+    "HR10": 0.733
+   },
+   {
+    "general_precision": 25.0,
+    "equipment_precision": 4.0,
+    "explore": 0.1,
+    "negatives": false,
+    "HR10": 0.189
+   },
+   {
+    "general_precision": 100.0,
+    "equipment_precision": 25.0,
+    "explore": 0.0,
+    "negatives": true,
+    "HR10": 0.742
+   },
+   {
+    "general_precision": 100.0,
+    "equipment_precision": 25.0,
+    "explore": 0.0,
+    "negatives": false,
+    "HR10": 0.758
+   },
+   {
+    "general_precision": 100.0,
+    "equipment_precision": 25.0,
+    "explore": 0.1,
+    "negatives": true,
+    "HR10": 0.736
+   },
+   {
+    "general_precision": 100.0,
+    "equipment_precision": 25.0,
+    "explore": 0.1,
+    "negatives": false,
+    "HR10": 0.45
+   },
+   {
+    "general_precision": 1000.0,
+    "equipment_precision": 100.0,
+    "explore": 0.0,
+    "negatives": true,
+    "HR10": 0.766
+   },
+   {
+    "general_precision": 1000.0,
+    "equipment_precision": 100.0,
+    "explore": 0.0,
+    "negatives": false,
+    "HR10": 0.78
+   },
+   {
+    "general_precision": 1000.0,
+    "equipment_precision": 100.0,
+    "explore": 0.1,
+    "negatives": true,
+    "HR10": 0.757
+   },
+   {
+    "general_precision": 1000.0,
+    "equipment_precision": 100.0,
+    "explore": 0.1,
+    "negatives": false,
+    "HR10": 0.76
+   },
+   {
+    "general_precision": 10000.0,
+    "equipment_precision": 1000.0,
+    "explore": 0.0,
+    "negatives": true,
+    "HR10": 0.802
+   },
+   {
+    "general_precision": 10000.0,
+    "equipment_precision": 1000.0,
+    "explore": 0.0,
+    "negatives": false,
+    "HR10": 0.797
+   },
+   {
+    "general_precision": 10000.0,
+    "equipment_precision": 1000.0,
+    "explore": 0.1,
+    "negatives": true,
+    "HR10": 0.799
+   },
+   {
+    "general_precision": 10000.0,
+    "equipment_precision": 1000.0,
+    "explore": 0.1,
+    "negatives": false,
+    "HR10": 0.797
+   }
+  ],
+  "chosen": {
+   "general_precision": 10000.0,
+   "equipment_precision": 1000.0,
+   "explore": 0.0,
+   "negatives": true
+  },
+  "test_lifters": 67,
+  "fixed_weights": {
+   "1-5": 0.64,
+   "16-30": 0.751,
+   "31+": 0.637,
+   "6-15": 0.806
+  },
+  "learner_app_settings": {
+   "1-5": 0.417,
+   "16-30": 0.593,
+   "31+": 0.516,
+   "6-15": 0.58
+  },
+  "learner_tuned": {
+   "1-5": 0.645,
+   "16-30": 0.747,
+   "31+": 0.593,
+   "6-15": 0.807
+  }
+ },
+ "final_refit": {
+  "alpha": 1.0,
+  "weights": {
+   "pairing": 0.8026,
+   "goal_popularity": 0.1147,
+   "done_before": 0.8886
+  }
+ }
+}
