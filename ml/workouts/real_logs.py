@@ -26,6 +26,7 @@ MAX_EXERCISES_PER_SESSION = 15  # Reason: longer "sessions" are logging artefact
 class Lifter:
     app: str
     sessions: list = field(default_factory=list)  # (timestamp, [ids in logged order]), by time
+    sets: list = field(default_factory=list)  # per session: {id: logged sets}, same order
 
 
 def _rows(path: Path):
@@ -53,8 +54,8 @@ def load_raw(logs: Path):
             app_of.setdefault(owner, app)
             for r in _rows(f):
                 ex, when = (r.get(ex_col) or '').strip(), (r.get(when_col) or '').strip()
-                if ex and when:
-                    raw[owner][when][ex] = None
+                if ex and when:  # each row is one set
+                    raw[owner][when][ex] = raw[owner][when].get(ex, 0) + 1
     return raw, app_of, files
 
 
@@ -103,10 +104,15 @@ def load_lifters(logs: Path, candidate_names: dict):
             seen.add(fp)
             ids = list(dict.fromkeys(i for i in map(to_id, names) if i is not None))
             audit['exercise_entries_mapped'] += sum(to_id(n) is not None for n in names)
-            sessions.append((ts, ids))
+            sets = collections.Counter()
+            for nm, k in raw[owner][when].items():
+                if to_id(nm) is not None:
+                    sets[to_id(nm)] += k
+            sessions.append((ts, ids, dict(sets)))
         sessions.sort(key=lambda s: s[0])
-        if sum(len(ids) >= 2 for _, ids in sessions) >= 1:
-            lifters[owner] = Lifter(app_of[owner], sessions)
+        if sum(len(ids) >= 2 for _, ids, _ in sessions) >= 1:
+            lifters[owner] = Lifter(app_of[owner], [(t, i) for t, i, _ in sessions],
+                                    [st for _, _, st in sessions])
     audit['lifters_kept'] = len(lifters)
     audit['distinct_names'] = len(cache)
     audit['distinct_names_mapped'] = sum(v is not None for v in cache.values())

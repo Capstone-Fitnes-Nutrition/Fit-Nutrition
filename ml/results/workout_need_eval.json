@@ -1,0 +1,206 @@
+{
+ "groups": {
+  "barbell bench press": "chest",
+  "barbell bent over row": "back",
+  "barbell clean and press": "shoulders",
+  "barbell close-grip bench press": "upper arms",
+  "barbell curl": "upper arms",
+  "barbell deadlift": "upper legs",
+  "barbell front squat": "upper legs",
+  "barbell full squat": "upper legs",
+  "barbell good morning": "upper legs",
+  "barbell hack squat": "upper legs",
+  "barbell incline bench press": "chest",
+  "barbell lunge": "upper legs",
+  "barbell lying triceps extension skull crusher": "upper arms",
+  "barbell lying triceps extension": "upper arms",
+  "barbell preacher curl": "upper arms",
+  "barbell reverse curl": "upper arms",
+  "barbell reverse wrist curl": "lower arms",
+  "barbell romanian deadlift": "upper legs",
+  "barbell seated calf raise": "lower legs",
+  "barbell seated overhead press": "shoulders",
+  "barbell shrug": "back",
+  "barbell straight leg deadlift": "upper legs",
+  "barbell sumo deadlift": "upper legs",
+  "barbell upright row": "shoulders",
+  "barbell wrist curl": "lower arms",
+  "cable cross-over variation": "chest",
+  "cable front raise": "shoulders",
+  "cable incline fly": "chest",
+  "cable kneeling crunch": "waist",
+  "cable lateral raise": "shoulders",
+  "cable one arm bent over row": "back",
+  "cable overhead triceps extension (rope attachment)": "upper arms",
+  "cable pulldown": "back",
+  "cable pushdown": "upper arms",
+  "cable rear delt row (with rope)": "shoulders",
+  "cable seated wide-grip row": "back",
+  "cable side crunch": "waist",
+  "chest dip": "chest",
+  "crunch floor": "waist",
+  "dumbbell bench press": "chest",
+  "dumbbell one arm bent-over row": "back",
+  "dumbbell bent over row": "back",
+  "dumbbell biceps curl": "upper arms",
+  "dumbbell concentration curl": "upper arms",
+  "dumbbell decline bench press": "chest",
+  "dumbbell fly": "chest",
+  "dumbbell front raise": "shoulders",
+  "dumbbell hammer curl": "upper arms",
+  "dumbbell incline bench press": "chest",
+  "dumbbell incline curl": "upper arms",
+  "dumbbell incline fly": "chest",
+  "dumbbell incline row": "back",
+  "dumbbell lateral raise": "shoulders",
+  "dumbbell lunge": "upper legs",
+  "dumbbell preacher curl": "upper arms",
+  "dumbbell pullover": "chest",
+  "dumbbell rear fly": "shoulders",
+  "dumbbell seated shoulder press": "shoulders",
+  "dumbbell shrug": "back",
+  "dumbbell side bend": "waist",
+  "dumbbell single leg split squat": "upper legs",
+  "dumbbell squat": "upper legs",
+  "dumbbell standing calf raise": "lower legs",
+  "dumbbell standing overhead press": "shoulders",
+  "dumbbell step-up": "upper legs",
+  "dumbbell upright row": "shoulders",
+  "ez barbell curl": "upper arms",
+  "front plank with twist": "waist",
+  "hanging leg raise": "waist",
+  "hyperextension": "back",
+  "kettlebell swing": "upper legs",
+  "lever back extension": "back",
+  "lever chest press": "chest",
+  "lever leg extension": "upper legs",
+  "lever lying leg curl": "upper legs",
+  "lever seated calf raise": "lower legs",
+  "lever seated fly": "chest",
+  "lever seated hip abduction": "upper legs",
+  "lever seated leg curl": "upper legs",
+  "lever seated reverse fly": "shoulders",
+  "lever shoulder press": "shoulders",
+  "lever standing calf raise": "lower legs",
+  "pull-up": "back",
+  "push-up": "chest",
+  "reverse grip machine lat pulldown": "back",
+  "side bridge v. 2": "waist",
+  "sit-up v. 2": "waist",
+  "sled 45\u0432\u00b0 leg press": "upper legs",
+  "smith back shrug": "back",
+  "smith chair squat": "upper legs",
+  "smith hack squat": "upper legs",
+  "smith incline bench press": "chest",
+  "smith shoulder press": "shoulders",
+  "triceps dip": "upper arms",
+  "wheel rollerout": "waist",
+  "cable kickback": "upper arms",
+  "cable seated row": "back",
+  "cable curl": "upper arms",
+  "reverse crunch": "waist",
+  "band kneeling one arm pulldown": "back",
+  "band reverse fly": "shoulders",
+  "band side triceps extension": "upper arms",
+  "lever incline chest press": "chest",
+  "chin-up": "back",
+  "barbell standing calf raise": "lower legs",
+  "barbell glute bridge": "upper legs",
+  "barbell standing close grip military press": "shoulders",
+  "dumbbell romanian deadlift": "upper legs",
+  "walking lunge": "upper legs",
+  "cable lying bicep curl": "upper arms",
+  "dumbbell single leg deadlift": "upper legs",
+  "dumbbell goblet squat": "upper legs",
+  "bodyweight side lying biceps curl": "upper arms",
+  "dumbbell arnold press": "shoulders",
+  "dumbbell seated triceps extension": "upper arms",
+  "barbell pendlay row": "back",
+  "barbell thruster": "upper legs",
+  "bodyweight drop jump squat": "upper legs"
+ },
+ "like_model": {
+  "alpha": 1.0,
+  "weights": [
+   0.892,
+   0.114,
+   0.908
+  ]
+ },
+ "tuning_lifters": 66,
+ "test_lifters": 48,
+ "test_weeks": 717,
+ "grid_on_tuning_lifters": [
+  {
+   "lam": 0.0,
+   "guideline": 0.568,
+   "HR10": 0.752
+  },
+  {
+   "lam": 0.25,
+   "guideline": 0.585,
+   "HR10": 0.733
+  },
+  {
+   "lam": 0.5,
+   "guideline": 0.59,
+   "HR10": 0.719
+  },
+  {
+   "lam": 1.0,
+   "guideline": 0.59,
+   "HR10": 0.652
+  },
+  {
+   "lam": 2.0,
+   "guideline": 0.587,
+   "HR10": 0.423
+  },
+  {
+   "lam": 4.0,
+   "guideline": 0.587,
+   "HR10": 0.294
+  }
+ ],
+ "lambda_chosen": 0.5,
+ "test": {
+  "guideline_engine_with_need": 0.524,
+  "guideline_engine_without": 0.507,
+  "guideline_lifters_own": 0.483,
+  "push_pull_engine_with_need": 0.845,
+  "push_pull_engine_without": 1.148,
+  "push_pull_lifters_own": 1.376,
+  "HR10_with_need": 0.632,
+  "HR10_without": 0.681
+ },
+ "paired": {
+  "guideline_need_vs_without": {
+   "diff": 0.016,
+   "ci95": [
+    0.009,
+    0.025
+   ]
+  },
+  "guideline_need_vs_lifters": {
+   "diff": 0.041,
+   "ci95": [
+    -0.001,
+    0.084
+   ]
+  },
+  "push_pull_need_minus_without": {
+   "diff": -0.303,
+   "ci95": [
+    -0.529,
+    -0.114
+   ]
+  },
+  "HR10_need_minus_without": {
+   "diff": -0.049,
+   "ci95": [
+    -0.083,
+    -0.014
+   ]
+  }
+ }
+}
