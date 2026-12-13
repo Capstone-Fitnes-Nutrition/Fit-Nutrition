@@ -2,28 +2,29 @@ package sheridan.dheripu.fitnutrition.model.health
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WatchBrandTest {
 
     @Test
-    fun everyPathEndsAtHealthConnect() {
-        WatchBrand.entries.forEach { brand ->
-            assertTrue(brand.name, brand.menuPath.any { "Health Connect" in it })
-        }
-    }
-
-    @Test
-    fun everyPathEndsOnTheHealthConnectSwitch() {
-        WatchBrand.entries.forEach { brand ->
+    fun otherWatchPathsEndAtHealthConnect() {
+        listOf(WatchBrand.SAMSUNG, WatchBrand.GARMIN, WatchBrand.OTHER).forEach { brand ->
             assertEquals(brand.name, "Health Connect", brand.menuPath.last())
         }
     }
 
     @Test
-    fun pixelWatchSharesThroughFitbit() {
-        assertEquals("Fitbit", WatchBrand.PIXEL_WATCH.companionApp)
+    fun fitbitFollowsTheGoogleHealthApp() {
+        assertEquals("Google Health", WatchBrand.FITBIT.companionApp)
+        assertEquals(
+            "Devices and apps → Partner apps → Sync your favorite health apps → Set up",
+            WatchBrand.FITBIT.pathText
+        )
+    }
+
+    @Test
+    fun pixelWatchSharesThroughTheSameApp() {
+        assertEquals(WatchBrand.FITBIT.companionApp, WatchBrand.PIXEL_WATCH.companionApp)
         assertEquals(WatchBrand.FITBIT.packageName, WatchBrand.PIXEL_WATCH.packageName)
     }
 

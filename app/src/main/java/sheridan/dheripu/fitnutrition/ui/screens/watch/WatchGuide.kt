@@ -31,6 +31,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,18 +66,98 @@ import sheridan.dheripu.fitnutrition.model.health.WatchBrand
 /** The walkthrough's three screens, in order. */
 enum class WalkthroughStep { WATCH_APP, ALLOW_ACCESS, CHECKING }
 
+/** One real screenshot and where on it to tap. Targets are fractions of the picture. */
+private data class GuideFrame(
+    @DrawableRes val image: Int,
+    /** What to tap here, in the app's own words. */
+    val tap: String,
+    val targets: List<Rect>
+)
+
 /**
- * One screen and where on it to tap. [image] is a real screenshot of Health Connect; null means
- * the watch's own app, drawn from [WatchBrand.menuPath] because every brand's app differs.
- * Targets are fractions of the picture, so they hold at any size.
+ * One walkthrough screen. [frames] are real screenshots, played in order.
  */
 private data class GuideScreen(
-    @DrawableRes val image: Int?,
     val title: String,
     val caption: String,
-    val targets: List<Rect>,
-    val ratio: Float
+    val frames: List<GuideFrame>
 )
+
+/**
+ * The Google Health (Fitbit) app turning on Health Connect sharing, screenshotted on a phone
+ * in December 2026. Pixel Watch data goes through the same app.
+ */
+private val GOOGLE_HEALTH_FRAMES = listOf(
+    GuideFrame(
+        R.drawable.guide_fitbit_1,
+        "Devices and apps",
+        listOf(Rect(0.028f, 0.018f, 0.117f, 0.059f))
+    ),
+    GuideFrame(
+        R.drawable.guide_fitbit_2,
+        "Partner apps",
+        listOf(Rect(0.039f, 0.438f, 0.961f, 0.554f))
+    ),
+    GuideFrame(
+        R.drawable.guide_fitbit_3,
+        "Sync your favorite health apps",
+        listOf(Rect(0.042f, 0.466f, 0.958f, 0.579f))
+    ),
+    GuideFrame(
+        R.drawable.guide_fitbit_4,
+        "Set up",
+        listOf(Rect(0.039f, 0.915f, 0.961f, 0.981f))
+    ),
+    GuideFrame(
+        R.drawable.guide_fitbit_5,
+        "Accept",
+        listOf(Rect(0.511f, 0.917f, 0.961f, 0.982f))
+    ),
+    GuideFrame(
+        R.drawable.guide_fitbit_6,
+        "Select all, then Continue",
+        listOf(Rect(0.761f, 0.358f, 0.949f, 0.383f), Rect(0.039f, 0.917f, 0.961f, 0.982f))
+    ),
+    GuideFrame(
+        R.drawable.guide_fitbit_7,
+        "Allow all, then Allow",
+        listOf(Rect(0.058f, 0.514f, 0.942f, 0.602f), Rect(0.757f, 0.940f, 0.921f, 0.981f))
+    ),
+    GuideFrame(
+        R.drawable.guide_fitbit_8,
+        "Done",
+        listOf(Rect(0.039f, 0.917f, 0.961f, 0.982f))
+    )
+)
+
+/**
+ * Health Connect's own App permissions pages, the same on every phone. Any watch app that has
+ * asked for access is listed there, so this route works for watches we have no pictures of.
+ * The example app on the screenshots is Google Health.
+ */
+private val HEALTH_CONNECT_APP_FRAMES = listOf(
+    GuideFrame(R.drawable.guide_hc_app_1, "App permissions", listOf(Rect(0.019f, 0.637f, 0.981f, 0.698f))),
+    GuideFrame(
+        R.drawable.guide_hc_app_2,
+        "your watch's app (here, Health)",
+        listOf(Rect(0.023f, 0.523f, 0.981f, 0.573f))
+    ),
+    GuideFrame(R.drawable.guide_hc_app_3, "Fitness and wellness", listOf(Rect(0.037f, 0.438f, 0.981f, 0.500f))),
+    GuideFrame(R.drawable.guide_hc_app_4, "Allow all", listOf(Rect(0.060f, 0.378f, 0.940f, 0.466f)))
+)
+
+private fun framesFor(brand: WatchBrand): List<GuideFrame> = when (brand) {
+    WatchBrand.FITBIT, WatchBrand.PIXEL_WATCH -> GOOGLE_HEALTH_FRAMES
+    WatchBrand.SAMSUNG, WatchBrand.GARMIN, WatchBrand.OTHER -> HEALTH_CONNECT_APP_FRAMES
+}
+
+private fun watchAppCaption(brand: WatchBrand): String = when (brand) {
+    WatchBrand.FITBIT, WatchBrand.PIXEL_WATCH ->
+        "In ${brand.companionApp}: ${brand.pathText}"
+    WatchBrand.SAMSUNG, WatchBrand.GARMIN, WatchBrand.OTHER ->
+        "In ${brand.companionApp}: ${brand.pathText}. Or in Health Connect, as shown: " +
+            "App permissions → ${brand.companionApp} → Allow all"
+}
 
 private fun screenFor(
     step: WalkthroughStep,
@@ -79,36 +165,36 @@ private fun screenFor(
     deniedBefore: Boolean
 ): GuideScreen? = when (step) {
     WalkthroughStep.WATCH_APP -> GuideScreen(
-        null,
         "Open your watch's app and turn on Health Connect sharing.",
-        "In ${brand.companionApp}: ${brand.pathText}",
-        pathTargets(brand.menuPath.size),
-        MENU_RATIO
+        watchAppCaption(brand),
+        framesFor(brand)
     )
     // after a refusal Android stops showing the request, so we open FitNutrition's own page
     WalkthroughStep.ALLOW_ACCESS -> if (deniedBefore) {
         GuideScreen(
-            R.drawable.guide_access_allow,
             "Allow FitNutrition to read your data.",
             "In Health Connect: turn on Allow all, then come back",
-            listOf(Rect(0.06f, 0.403f, 0.94f, 0.484f)),
-            445f / 1000f
+            listOf(
+                GuideFrame(
+                    R.drawable.guide_access_allow,
+                    "Allow all",
+                    listOf(Rect(0.06f, 0.403f, 0.94f, 0.484f))
+                )
+            )
         )
     } else GuideScreen(
-        // Health Connect's own sheet asking for FitNutrition's read access
-        R.drawable.guide_hc_read_allow,
         "Allow FitNutrition to read your data.",
         "In Health Connect: Allow all, then Allow",
-        listOf(Rect(0.058f, 0.514f, 0.942f, 0.602f), Rect(0.757f, 0.940f, 0.921f, 0.981f)),
-        1080f / 2220f
+        listOf(
+            // Health Connect's own sheet asking for FitNutrition's read access
+            GuideFrame(
+                R.drawable.guide_hc_read_allow,
+                "Allow all, then Allow",
+                listOf(Rect(0.058f, 0.514f, 0.942f, 0.602f), Rect(0.757f, 0.940f, 0.921f, 0.981f))
+            )
+        )
     )
     WalkthroughStep.CHECKING -> null
-}
-
-/** One target per menu row, in the same places [MenuPathScreen] draws the rows. */
-private fun pathTargets(count: Int): List<Rect> = List(count) { row ->
-    val top = PATH_FIRST_ROW + row * PATH_ROW_STEP
-    Rect(0.06f, top, 0.94f, top + PATH_ROW_HEIGHT)
 }
 
 /** What the walkthrough asks the screen to do. */
@@ -158,21 +244,7 @@ internal fun Walkthrough(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    val height = if (screen.image == null) 260.dp else 400.dp
-                    Spotlight(screen.targets, screen.ratio, Modifier.height(height)) {
-                        if (screen.image != null) {
-                            Image(
-                                painterResource(screen.image),
-                                contentDescription = null,
-                                contentScale = ContentScale.FillBounds,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        } else {
-                            MenuPathScreen(brand)
-                        }
-                    }
-                }
+                if (screen.frames.isNotEmpty()) FramePlayer(screen.frames)
             }
         }
     }
@@ -213,57 +285,43 @@ private fun BrandPicker(selected: WatchBrand, onSelect: (WatchBrand) -> Unit) {
     }
 }
 
-/** A plain drawing of the watch app's menu: its name on top, one row per tap. */
+/**
+ * Plays the screenshots in order, one tap at a time, then starts over. A line under the
+ * picture names the tap and counts the screens.
+ */
 @Composable
-private fun MenuPathScreen(brand: WatchBrand) {
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
-        Text(
-            brand.companionApp,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.fillMaxWidth(0.88f).align(Alignment.TopCenter)
-                .padding(top = 16.dp)
-        )
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            brand.menuPath.forEachIndexed { row, label ->
-                val top = maxHeight * (PATH_FIRST_ROW + row * PATH_ROW_STEP)
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    modifier = Modifier
-                        .padding(start = maxWidth * 0.06f, top = top)
-                        .width(maxWidth * 0.88f)
-                        .height(maxHeight * PATH_ROW_HEIGHT)
-                ) {
-                    Row(
-                        Modifier.padding(horizontal = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            label,
-                            style = MaterialTheme.typography.bodyMedium,
-                            maxLines = 1,
-                            modifier = Modifier.weight(1f)
-                        )
-                        // the last row is the sharing switch itself
-                        if (row == brand.menuPath.lastIndex) MiniSwitch()
-                    }
-                }
-            }
+private fun FramePlayer(frames: List<GuideFrame>) {
+    var index by remember(frames) { mutableIntStateOf(0) }
+    LaunchedEffect(frames) {
+        while (true) {
+            delay(TAP_MILLIS.toLong() * frames[index].targets.size + FRAME_PAUSE_MILLIS)
+            index = (index + 1) % frames.size
         }
     }
-}
-
-/** A small switch in the off position, drawn so it fits a row of the picture. */
-@Composable
-private fun MiniSwitch() {
-    Box(
-        Modifier.size(width = 34.dp, height = 20.dp)
-            .border(2.dp, MaterialTheme.colorScheme.outline, CircleShape)
-            .padding(4.dp),
-        contentAlignment = Alignment.CenterStart
+    val frame = frames[index]
+    Column(
+        Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Box(Modifier.size(12.dp).clip(CircleShape).background(MaterialTheme.colorScheme.outline))
+        // keyed so the spotlight starts on the first target of each new screenshot
+        key(index) {
+            Spotlight(frame.targets, SCREENSHOT_RATIO, Modifier.height(420.dp)) {
+                Image(
+                    painterResource(frame.image),
+                    contentDescription = null,
+                    contentScale = ContentScale.FillBounds,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        }
+        if (frames.size > 1) {
+            Text(
+                "${index + 1} of ${frames.size}: tap ${frame.tap}",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }
 
@@ -359,7 +417,7 @@ private fun Spotlight(
 }
 
 private const val TAP_MILLIS = 1_600
-private const val MENU_RATIO = 1f
-private const val PATH_FIRST_ROW = 0.24f
-private const val PATH_ROW_STEP = 0.2f
-private const val PATH_ROW_HEIGHT = 0.15f
+private const val FRAME_PAUSE_MILLIS = 400L
+
+// every screenshot is a phone screen without its status and navigation bars
+private const val SCREENSHOT_RATIO = 1080f / 2220f
