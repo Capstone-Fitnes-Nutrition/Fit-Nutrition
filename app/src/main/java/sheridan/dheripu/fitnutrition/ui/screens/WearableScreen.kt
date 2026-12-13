@@ -50,6 +50,7 @@ import sheridan.dheripu.fitnutrition.model.health.ConnectFailure
 import sheridan.dheripu.fitnutrition.model.health.ConnectOutcome
 import sheridan.dheripu.fitnutrition.model.health.ConnectOutcomes
 import sheridan.dheripu.fitnutrition.model.health.DataSourceLine
+import sheridan.dheripu.fitnutrition.model.health.DeviceOverview
 import sheridan.dheripu.fitnutrition.model.health.ForcedOutcome
 import sheridan.dheripu.fitnutrition.model.health.HealthAlert
 import sheridan.dheripu.fitnutrition.model.health.SourceDeviceKind
@@ -61,6 +62,7 @@ import sheridan.dheripu.fitnutrition.ui.screens.watch.ConnectStep
 import sheridan.dheripu.fitnutrition.ui.screens.watch.ConnectWatchFlow
 import sheridan.dheripu.fitnutrition.ui.screens.watch.DevPanelChip
 import sheridan.dheripu.fitnutrition.ui.screens.watch.DevPanelSheet
+import sheridan.dheripu.fitnutrition.ui.screens.watch.DevicesSection
 import sheridan.dheripu.fitnutrition.ui.screens.watch.WalkthroughActions
 import sheridan.dheripu.fitnutrition.ui.screens.watch.WalkthroughStep
 
@@ -93,6 +95,7 @@ fun WearableScreen(padding: Modifier = Modifier) {
     val alerts by viewModel.alerts.collectAsStateWithLifecycle()
     val weeklyMetrics by viewModel.weeklyMetrics.collectAsStateWithLifecycle()
     val sources by viewModel.sources.collectAsStateWithLifecycle()
+    val devices by viewModel.devices.collectAsStateWithLifecycle()
     val devPanel by viewModel.devPanel.collectAsStateWithLifecycle()
     val devMessage by viewModel.devMessage.collectAsStateWithLifecycle()
 
@@ -220,8 +223,12 @@ fun WearableScreen(padding: Modifier = Modifier) {
     val sourceLine = DataSourceLine.text(useMockData, sources)
     val syncState = if (isAuthenticated) {
         WatchSyncState.Connected(
-            watchName = sources.firstOrNull { it.deviceKind != SourceDeviceKind.PHONE }
-                ?.let { it.deviceName ?: it.appName } ?: "Your watch",
+            watchName = (sources.firstOrNull { it.deviceKind != SourceDeviceKind.PHONE }
+                ?.let { it.deviceName ?: it.appName } ?: "Your watch")
+                // the devices list below names the rest
+                .let { name ->
+                    if (devices.hasMultipleDevices) "${devices.devices.size} devices" else name
+                },
             sources = sources,
             lastSync = healthMetrics?.lastSyncTime.orEmpty(),
             sampleData = simulated,
@@ -273,6 +280,7 @@ fun WearableScreen(padding: Modifier = Modifier) {
             )
             showProvider -> DataProviderScreen(
                 state = syncState,
+                devices = devices,
                 metrics = healthMetrics,
                 onBack = { showProvider = false },
                 onSync = { if (isAuthenticated) viewModel.fetchHealthMetrics() else startConnect() },
@@ -283,6 +291,7 @@ fun WearableScreen(padding: Modifier = Modifier) {
                 content = HealthHomeContent(
                     sourceLine = sourceLine,
                     simulated = simulated,
+                    devices = devices,
                     errorMessage = errorMessage,
                     alerts = alerts,
                     metrics = healthMetrics,
@@ -292,6 +301,7 @@ fun WearableScreen(padding: Modifier = Modifier) {
                 onConnect = { startConnect() },
                 onSync = { viewModel.fetchHealthMetrics() },
                 onShowProvider = { showProvider = true },
+                onChangePriority = { openHealthConnect(context) },
                 onDisconnect = { viewModel.logout() },
                 onDismissError = { viewModel.clearError() }
             )
@@ -312,6 +322,7 @@ fun WearableScreen(padding: Modifier = Modifier) {
                 message = devMessage,
                 onSampleData = { viewModel.setUseMockData(it) },
                 onWatch = { viewModel.setSimulatedWatch(it) },
+                onSecondDevice = { viewModel.setSecondDevice(it) },
                 onScenario = { viewModel.setScenario(it) },
                 onOutcome = { viewModel.setForcedOutcome(it) },
                 onRevoke = { viewModel.revokeAccess() },
@@ -331,6 +342,7 @@ fun WearableScreen(padding: Modifier = Modifier) {
 private data class HealthHomeContent(
     val sourceLine: String,
     val simulated: Boolean,
+    val devices: DeviceOverview,
     val errorMessage: String?,
     val alerts: List<HealthAlert>,
     val metrics: HealthMetrics?,
@@ -345,6 +357,7 @@ private fun HealthHome(
     onConnect: () -> Unit,
     onSync: () -> Unit,
     onShowProvider: () -> Unit,
+    onChangePriority: () -> Unit,
     onDisconnect: () -> Unit,
     onDismissError: () -> Unit
 ) {
@@ -365,6 +378,7 @@ private fun HealthHome(
         WatchSyncCard(state, onConnect, onSync, onShowProvider, onDisconnect)
         if (!connected) return@Column
         SourceLineRow(content.sourceLine, content.simulated, onShowProvider)
+        DevicesSection(content.devices, onChangePriority)
         content.errorMessage?.let { ErrorCard(it, onDismissError) }
         if (content.alerts.isNotEmpty()) HealthAlertsSection(content.alerts)
         when {

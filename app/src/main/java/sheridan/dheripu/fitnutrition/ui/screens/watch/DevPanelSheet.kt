@@ -62,6 +62,7 @@ fun DevPanelSheet(
     message: String?,
     onSampleData: (Boolean) -> Unit,
     onWatch: (SimulatedWatch) -> Unit,
+    onSecondDevice: (SimulatedWatch?) -> Unit,
     onScenario: (HealthScenario) -> Unit,
     onOutcome: (ForcedOutcome) -> Unit,
     onRevoke: () -> Unit,
@@ -89,6 +90,13 @@ fun DevPanelSheet(
             DataSourcePicker(sampleData, onSampleData)
             Section("Simulated watch")
             Choices(SimulatedWatch.entries, state.watch, { it.label }, onWatch)
+            Section("Second device (takes sleep and heart rate)")
+            Choices(
+                listOf<SimulatedWatch?>(null) + SimulatedWatch.entries.filter { it != state.watch },
+                state.secondDevice,
+                { it?.label ?: "None" },
+                onSecondDevice
+            )
             Section(
                 if (sampleData) "Scenario (sample data)"
                 else "Scenario (written to Health Connect by Demo Watch Sync)"

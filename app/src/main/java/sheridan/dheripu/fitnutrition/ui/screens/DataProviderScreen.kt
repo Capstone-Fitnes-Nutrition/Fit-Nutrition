@@ -47,6 +47,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import sheridan.dheripu.fitnutrition.model.HealthMetrics
+import sheridan.dheripu.fitnutrition.model.health.DeviceOverview
+import sheridan.dheripu.fitnutrition.ui.screens.watch.DevicesSection
 import sheridan.dheripu.fitnutrition.model.health.SourceDeviceKind
 import sheridan.dheripu.fitnutrition.model.health.WatchSource
 
@@ -57,6 +59,7 @@ import sheridan.dheripu.fitnutrition.model.health.WatchSource
 @Composable
 fun DataProviderScreen(
     state: WatchSyncState,
+    devices: DeviceOverview = DeviceOverview.EMPTY,
     metrics: HealthMetrics?,
     onBack: () -> Unit,
     onSync: () -> Unit,
@@ -83,14 +86,17 @@ fun DataProviderScreen(
         FlowDiagram(connected?.sources.orEmpty(), sampleData = connected?.sampleData == true)
 
         if (connected != null) {
-            SectionTitle("Writing to Health Connect today")
-            if (connected.sources.isEmpty()) {
+            if (devices.devices.isNotEmpty()) {
+                DevicesSection(devices, onChangePriority = onOpenHealthConnect)
+            } else if (connected.sources.isEmpty()) {
+                SectionTitle("Writing to Health Connect today")
                 Text(
                     text = "No watch app has written data yet today. Open your watch's app " +
                         "so it syncs, then sync again.",
                     style = MaterialTheme.typography.bodyLarge
                 )
             } else {
+                SectionTitle("Writing to Health Connect today")
                 connected.sources.forEach { source ->
                     Card(modifier = Modifier.fillMaxWidth()) {
                         Box(Modifier.padding(16.dp)) { SourceRow(source) }
