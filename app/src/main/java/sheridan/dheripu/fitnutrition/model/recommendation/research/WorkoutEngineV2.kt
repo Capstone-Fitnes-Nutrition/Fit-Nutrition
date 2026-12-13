@@ -24,17 +24,20 @@ import kotlin.random.Random
  * 2. Session size from the split templates learned from coach programs (days per week),
  *    capped by the minutes the user has.
  * 3. Greedy session building, compound lift first: each next exercise is scored on how often
- *    coaches pair it with what is already picked (item-based CF over 68 Liftosaur programs),
+ *    coaches and real lifters pair it with what is already picked (item-based CF over 68
+ *    Liftosaur programs plus 133 lifters' public Strong and Hevy logs),
  *    how common it is in programs for the user's goal, whether the user has done it before,
  *    and the user's own training style (equipment and body-part weights).
- * 4. The weights start at the values trained on the programs (leave-one-program-out
- *    HR@10 .478 vs popularity .383) and are personalised with Bayesian linear regression and
- *    Thompson sampling (Liao et al. 2020), replayed from the user's feedback.
+ * 4. The weights were refit on real lifters (ml/workouts/evaluate_workout_engine.py): next
+ *    exercise in the top 10 for .677 of held-out lifters' picks vs .526 for the coach-only
+ *    weights. They are personalised with Bayesian linear regression (Liao et al. 2020),
+ *    replayed from the user's feedback. Replaying real logs showed a weak prior and Thompson
+ *    sampling made picks worse, so the prior is strong and exploration is off by default.
  * 5. Sets, reps, effort and load from the ACSM 2026 position stand ([Acsm2026]).
  */
 class WorkoutEngineV2(
     private val model: WorkoutModel,
-    private val exploreScale: Double = BayesianLinearLearner.DEFAULT_EXPLORE_SCALE,
+    private val exploreScale: Double = EXPLORE_SCALE,
     private val randomFor: (Long) -> Random = { Random(it) }
 ) : RecommendationEngine<WorkoutRecommendationContext, Exercise, PrescribedExercise> {
 
@@ -188,7 +191,7 @@ class WorkoutEngineV2(
         val reasons = buildList {
             before.maxByOrNull { model.pairWeight(ex.id, it.exercise.id) }
                 ?.takeIf { model.pairWeight(ex.id, it.exercise.id) >= PAIR_REASON }
-                ?.let { add("Often paired with ${it.exercise.name} in coach programs") }
+                ?.let { add("Often paired with ${it.exercise.name} by coaches and lifters") }
             EQUIPMENT.indexOf(ex.equipment.lowercase()).takeIf { it >= 0 && w[3 + it] >= STYLE_REASON }
                 ?.let { add("You like ${ex.equipment}") }
             if (x[1] > 0.5) add("Common in ${Acsm2026.popularityKey(goal).replace('_', ' ')} programs")
@@ -247,8 +250,11 @@ class WorkoutEngineV2(
 
         /** Same prior set-up as the simulated-user test (ml/workouts/simulate_users.py). */
         const val PRIOR_SCALE = 0.15
-        private const val GENERAL_PRECISION = 25.0
-        private const val ATTRIBUTE_PRECISION = 4.0
+        // Reason: chosen on half of the real lifters and checked on the other half
+        // (ml/results/workout_engine_eval.json); weaker priors and exploration lowered top-10 hits.
+        private const val GENERAL_PRECISION = 10_000.0
+        private const val ATTRIBUTE_PRECISION = 1_000.0
+        const val EXPLORE_SCALE = 0.0
         private const val BIAS_PRECISION = 0.01
 
         /** Expected reward before any feedback: neutral, so a dismissal reads as below par. */

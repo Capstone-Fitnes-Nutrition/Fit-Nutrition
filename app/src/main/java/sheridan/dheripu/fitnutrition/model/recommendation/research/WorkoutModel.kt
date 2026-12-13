@@ -13,7 +13,8 @@ data class SplitTemplate(val dayTypes: Map<String, Double>, val exercisesPerDay:
  * The trained workout model (assets/recsys/workout_model.json + exercise_attributes.json):
  * which exercises coaches put in the same session (pairs), how often each appears in programs
  * for a goal, the learned feature weights, and split templates. Learned from 68 published
- * programs in the Liftosaur library (AGPL-3.0) by ml/workouts/train_workouts.py.
+ * programs in the Liftosaur library (AGPL-3.0) by ml/workouts/train_workouts.py, then pairs and
+ * weights refit on 133 real lifters by ml/workouts/evaluate_workout_engine.py.
  */
 class WorkoutModel(
     val pairs: Map<String, Map<String, Double>>,
