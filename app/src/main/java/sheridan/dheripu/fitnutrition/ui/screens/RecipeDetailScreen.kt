@@ -67,7 +67,7 @@ fun RecipeDetailScreen(
                     val catalogue = ResearchAssets.meals
                     Pair(
                         catalogue?.byAppId(id)?.let { FsaTrafficLights.of(it) },
-                        catalogue?.healthierSwap(id)?.let { catalogue.toRecipe(it) }
+                        catalogue?.healthierSwap(id)?.let { catalogue.toRecipe(it.recipe) }
                     )
                 }
                 fsaLights = lights
@@ -628,8 +628,8 @@ private fun getCalories(recipe: Recipe): String {
 
 
 /**
- * UK FSA front-of-pack traffic lights (DH/FSA 2016) and the healthier swap: the most similar
- * recipe with fewer FSA points (after Elsweiler, Trattner & Harvey 2017).
+ * UK FSA front-of-pack traffic lights (DH/FSA 2016) and the healthier swap: the healthiest of
+ * the 5 most similar recipes, at least 1 FSA point better ([HealthierSwaps]).
  */
 @Composable
 private fun FsaCard(

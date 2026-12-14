@@ -143,18 +143,22 @@ class MealCatalogue(
     fun tagsOf(recipe: CatalogueRecipe): List<String> =
         recipe.attrs.map { vocab.keys[it] }.filter { it.startsWith("tag:") }
 
-    /**
-     * The healthier swap (after Elsweiler, Trattner & Harvey 2017): the most similar
-     * neighbour with strictly fewer FSA points, or null when none is healthier.
-     */
-    fun healthierSwap(appId: Int): CatalogueRecipe? {
+    /** True unless the recipe is tagged as a dessert, drink, sauce or bread. */
+    fun isMeal(recipe: CatalogueRecipe): Boolean =
+        tagsOf(recipe).none { it.removePrefix("tag:") in NOT_A_MEAL_TAGS }
+
+    /** The healthier swap for a catalogue recipe ([HealthierSwaps]), or null when none qualifies. */
+    fun healthierSwap(appId: Int): HealthierSwap? {
         val index = indexOfAppId(appId) ?: return null
-        val own = recipes[index].fsaPoints ?: return null
-        return neighbours.neighbours(index)
-            .map { (j, w) -> recipes[j] to w }
-            .filter { (r, _) -> r.fsaPoints != null && r.fsaPoints < own }
-            .maxByOrNull { it.second }?.first
+        return healthierSwapAt(index)
     }
+
+    /** [allowed] narrows the swap further, e.g. to the user's diet. */
+    fun healthierSwapAt(index: Int, allowed: (CatalogueRecipe) -> Boolean = { true }): HealthierSwap? =
+        HealthierSwaps.find(
+            recipes[index],
+            neighbours.neighbours(index).map { (j, w) -> recipes[j] to w }
+        ) { isMeal(it) && allowed(it) }
 
     /** Converts a catalogue recipe to the app's [Recipe], so existing screens can show it. */
     fun toRecipe(r: CatalogueRecipe): Recipe {

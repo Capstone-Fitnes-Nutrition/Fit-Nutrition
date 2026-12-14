@@ -1,0 +1,156 @@
+{
+ "catalogue": 25000,
+ "real_meals_with_neighbours": 17291,
+ "stored_neighbours_max": 30,
+ "X_main": 0.25,
+ "popular": {
+  "1": {
+   "k": 1,
+   "picks": 2000,
+   "with_swap": 627,
+   "share_with_swap": 0.314,
+   "median_like_drop": 0.0,
+   "mean_fsa_pick": 9.01,
+   "mean_fsa_swap": 6.44,
+   "median_change_per_100g": {
+    "satFat": -0.65,
+    "sugar": -0.34,
+    "salt": -0.454
+   }
+  },
+  "3": {
+   "k": 3,
+   "picks": 2000,
+   "with_swap": 1215,
+   "share_with_swap": 0.608,
+   "median_like_drop": 0.065,
+   "mean_fsa_pick": 8.83,
+   "mean_fsa_swap": 5.99,
+   "median_change_per_100g": {
+    "satFat": -0.721,
+    "sugar": -0.422,
+    "salt": -0.572
+   }
+  },
+  "5": {
+   "k": 5,
+   "picks": 2000,
+   "with_swap": 1456,
+   "share_with_swap": 0.728,
+   "median_like_drop": 0.149,
+   "mean_fsa_pick": 8.69,
+   "mean_fsa_swap": 5.56,
+   "median_change_per_100g": {
+    "satFat": -0.782,
+    "sugar": -0.443,
+    "salt": -0.651
+   }
+  },
+  "10": {
+   "k": 10,
+   "picks": 2000,
+   "with_swap": 1639,
+   "share_with_swap": 0.82,
+   "median_like_drop": 0.264,
+   "mean_fsa_pick": 8.49,
+   "mean_fsa_swap": 4.95,
+   "median_change_per_100g": {
+    "satFat": -0.845,
+    "sugar": -0.471,
+    "salt": -0.769
+   }
+  },
+  "30": {
+   "k": 30,
+   "picks": 2000,
+   "with_swap": 1755,
+   "share_with_swap": 0.877,
+   "median_like_drop": 0.382,
+   "mean_fsa_pick": 8.32,
+   "mean_fsa_swap": 4.25,
+   "median_change_per_100g": {
+    "satFat": -0.899,
+    "sugar": -0.612,
+    "salt": -0.905
+   }
+  }
+ },
+ "all_meals": {
+  "1": {
+   "k": 1,
+   "picks": 17291,
+   "with_swap": 5999,
+   "share_with_swap": 0.347,
+   "median_like_drop": 0.0,
+   "mean_fsa_pick": 8.91,
+   "mean_fsa_swap": 6.23,
+   "median_change_per_100g": {
+    "satFat": -0.675,
+    "sugar": -0.308,
+    "salt": -0.534
+   }
+  },
+  "3": {
+   "k": 3,
+   "picks": 17291,
+   "with_swap": 10786,
+   "share_with_swap": 0.624,
+   "median_like_drop": 0.047,
+   "mean_fsa_pick": 8.64,
+   "mean_fsa_swap": 5.61,
+   "median_change_per_100g": {
+    "satFat": -0.776,
+    "sugar": -0.324,
+    "salt": -0.646
+   }
+  },
+  "5": {
+   "k": 5,
+   "picks": 17291,
+   "with_swap": 12554,
+   "share_with_swap": 0.726,
+   "median_like_drop": 0.12,
+   "mean_fsa_pick": 8.5,
+   "mean_fsa_swap": 5.25,
+   "median_change_per_100g": {
+    "satFat": -0.819,
+    "sugar": -0.351,
+    "salt": -0.719
+   }
+  },
+  "10": {
+   "k": 10,
+   "picks": 17291,
+   "with_swap": 13966,
+   "share_with_swap": 0.808,
+   "median_like_drop": 0.219,
+   "mean_fsa_pick": 8.31,
+   "mean_fsa_swap": 4.74,
+   "median_change_per_100g": {
+    "satFat": -0.869,
+    "sugar": -0.419,
+    "salt": -0.814
+   }
+  },
+  "30": {
+   "k": 30,
+   "picks": 17291,
+   "with_swap": 14681,
+   "share_with_swap": 0.849,
+   "median_like_drop": 0.311,
+   "mean_fsa_pick": 8.19,
+   "mean_fsa_swap": 4.32,
+   "median_change_per_100g": {
+    "satFat": -0.904,
+    "sugar": -0.525,
+    "salt": -0.888
+   }
+  }
+ },
+ "chosen_k": {
+  "X=0.1": 3,
+  "X=0.25": 5,
+  "X=0.5": 30
+ },
+ "k": 5
+}

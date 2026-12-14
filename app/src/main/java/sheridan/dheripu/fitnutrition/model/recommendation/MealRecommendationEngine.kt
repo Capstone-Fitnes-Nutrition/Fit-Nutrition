@@ -6,15 +6,19 @@ import sheridan.dheripu.fitnutrition.model.RecommendationResponse
 import java.time.ZoneId
 import kotlin.math.abs
 
-/** A recipe with the suggested portion and its nutrition. */
+/** A recipe with the suggested portion and its nutrition, plus an optional healthier swap. */
 data class MealPick(
     val recipe: Recipe,
     val servings: Double,
     val calories: Int,
     val proteinGrams: Double,
     val carbohydratesGrams: Double,
-    val fatGrams: Double
+    val fatGrams: Double,
+    val swap: SwapSuggestion? = null
 )
+
+/** A similar, healthier recipe shown under a meal pick: its app id, title and what it saves. */
+data class SwapSuggestion(val recipeId: Int, val title: String, val line: String)
 
 /**
  * Ranks recipes: dietary filters first, then a weighted score (calories, protein, novelty,

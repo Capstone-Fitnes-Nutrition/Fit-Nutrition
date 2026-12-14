@@ -30,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -38,6 +39,7 @@ import sheridan.dheripu.fitnutrition.model.health.ReadinessText
 import sheridan.dheripu.fitnutrition.data.RecommendationUiState
 import sheridan.dheripu.fitnutrition.model.Exercise
 import sheridan.dheripu.fitnutrition.model.recommendation.MealPick
+import sheridan.dheripu.fitnutrition.model.recommendation.SwapSuggestion
 import sheridan.dheripu.fitnutrition.model.recommendation.PrescribedExercise
 import sheridan.dheripu.fitnutrition.model.recommendation.ScoreBreakdown
 import sheridan.dheripu.fitnutrition.model.recommendation.ScoredRecommendation
@@ -50,7 +52,9 @@ private data class SuggestionRow(
     val metric: SuggestionMetric,
     val summary: String,
     val reasons: List<String>,
-    val handled: Boolean
+    val handled: Boolean,
+    /** Meals only: a similar, healthier recipe and what it saves. */
+    val swap: SwapSuggestion? = null
 )
 
 /** The suggestions card. Has no outer padding so it lines up with the other cards. */
@@ -188,7 +192,8 @@ private fun ScoredRecommendation<MealPick>.mealRow(handledIds: Set<String>) = Su
     metric = RecommendationText.metric(item),
     summary = RecommendationText.summary(item),
     reasons = reasons,
-    handled = recommendationId in handledIds
+    handled = recommendationId in handledIds,
+    swap = item.swap
 )
 
 private fun ScoredRecommendation<PrescribedExercise>.workoutRow(handledIds: Set<String>) =
@@ -360,6 +365,7 @@ private fun SuggestionItem(
                     row.reasons.forEach { reason -> ReasonTag(reason) }
                 }
             }
+            row.swap?.let { HealthierSwapLine(it, Modifier.padding(end = 8.dp)) }
             SuggestionActions(row, acceptLabel, onAccept, onDismiss)
         }
     }
@@ -480,6 +486,25 @@ private fun ReadinessLine(readiness: Readiness, modifier: Modifier = Modifier) {
             } else {
                 MaterialTheme.colorScheme.onSurfaceVariant
             }
+        )
+    }
+}
+
+/** The healthier swap under a meal: the recipe's name and what it saves per 100 g. */
+@Composable
+private fun HealthierSwapLine(swap: SwapSuggestion, modifier: Modifier = Modifier) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        Text(
+            "Healthier swap: ${swap.title}",
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            swap.line,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.primary
         )
     }
 }
