@@ -86,6 +86,7 @@ the main pick, never a replacement.
 | Twice-a-week rule: top-10 cost / groups trained twice a week | +.001 / .385 → .394 | `workout_rules_eval.json` → `paired["R2 twice a week only minus current"]` |
 | Strict split rules (on by default, Profile switch): top-10 cost | −.144 (CI −.209 to −.096), .632 → .488 | `workout_rules_eval_coach.json` → `paired["all rules minus current"]` |
 | Coach programs: muscle groups per day / push:pull sets | median 3 / 3.293 (median program 1.615) | `coach_session_shape.json` |
+| Push:pull 3.293 is driven by Sheiko (762 push vs 8 pull sets); median program ratio 1.615 as a comparison: top-10 .459 vs .488 | 3.293 kept by the pre-set rule | `coach_session_shape.json` → `biggest_push_set_programs`; `workout_rules_eval_coach.json` → `test["all rules, per-program median ratio"]` |
 
 ### On-phone learner
 

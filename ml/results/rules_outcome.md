@@ -55,6 +55,8 @@ Raw data in `ml/data/` (gitignored): HUMMUS `pp_recipes` / `pp_reviews`, Liftosa
 - Push:pull: **3.293** pooled over sets (2,944 vs 894), 2.394 over exercise slots, median program
   1.615 (63 programs with both). By the rule, `PUSH_PULL_RATIO` changes from 1.977 to **3.293**.
   The pooled number leans on one powerlifting program (Sheiko: 762 push vs 8 pull sets).
+  Florian kept 3.293 (14 Dec) because it is what the pre-set rule gives; the median-program
+  ratio 1.615 is reported as a comparison (top-10 .459 vs .488 for 3.293).
 - Deviation: body parts come from the same exercise-name rules as the lifter evaluation (plus
   Liftosaur spelling fixes such as "Pull Up" → "pull-up"), not from the ExerciseDB mapping in
   `train_workouts.py`, because the ExerciseDB file is not on this Mac. This keeps coach and
