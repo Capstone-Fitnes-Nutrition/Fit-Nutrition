@@ -1,0 +1,318 @@
+{
+ "split": {
+  "tuning_lifters": 66,
+  "test_lifters": 67,
+  "seed": 1
+ },
+ "like_model": {
+  "alpha": 1.0,
+  "weights": [
+   0.892,
+   0.114,
+   0.908
+  ]
+ },
+ "learned": {
+  "groups_per_session_median_tuning_lifters": 2,
+  "groups_per_session_p25_p75": [
+   2.0,
+   3.0
+  ],
+  "sessions_counted": 3522,
+  "ratamess_2009_range_1_to_3": true,
+  "coach_push_slots": 423.0,
+  "coach_pull_slots": 214.0,
+  "coach_push_pull_ratio": 1.977,
+  "lifters_push_sets": 37294,
+  "lifters_pull_sets": 18378,
+  "lifters_push_pull_ratio": 2.029,
+  "coach_day_types_note": "split_templates in the coach model: share of full-body days is .887 (3 days/week), .468 (4), .493 (5), .214 (6)"
+ },
+ "test": {
+  "current": {
+   "HR10": 0.632,
+   "volume_coverage": 0.524,
+   "frequency_coverage": 0.385,
+   "push_pull_imbalance": 0.845,
+   "groups_per_session_median": 2.0,
+   "weeks": 717
+  },
+  "lifters own sessions": {
+   "volume_coverage": 0.483,
+   "frequency_coverage": 0.413,
+   "push_pull_imbalance": 1.376
+  },
+  "R1 groups cap only": {
+   "HR10": 0.554,
+   "volume_coverage": 0.552,
+   "frequency_coverage": 0.273,
+   "push_pull_imbalance": 0.976,
+   "groups_per_session_median": 2.0,
+   "weeks": 717
+  },
+  "R2 twice a week only": {
+   "HR10": 0.633,
+   "volume_coverage": 0.523,
+   "frequency_coverage": 0.394,
+   "push_pull_imbalance": 0.823,
+   "groups_per_session_median": 2.0,
+   "weeks": 717
+  },
+  "R4 push/pull only": {
+   "HR10": 0.493,
+   "volume_coverage": 0.507,
+   "frequency_coverage": 0.38,
+   "push_pull_imbalance": 0.711,
+   "groups_per_session_median": 3.0,
+   "weeks": 717
+  },
+  "all rules": {
+   "HR10": 0.407,
+   "volume_coverage": 0.527,
+   "frequency_coverage": 0.307,
+   "push_pull_imbalance": 0.752,
+   "groups_per_session_median": 2.0,
+   "weeks": 717
+  },
+  "all rules, slack 0": {
+   "HR10": 0.37,
+   "volume_coverage": 0.4,
+   "frequency_coverage": 0.247,
+   "push_pull_imbalance": 0.735,
+   "groups_per_session_median": 2.0,
+   "weeks": 717
+  },
+  "all rules, slack 6": {
+   "HR10": 0.448,
+   "volume_coverage": 0.551,
+   "frequency_coverage": 0.295,
+   "push_pull_imbalance": 0.864,
+   "groups_per_session_median": 2.0,
+   "weeks": 717
+  },
+  "all rules, cap +1": {
+   "HR10": 0.461,
+   "volume_coverage": 0.523,
+   "frequency_coverage": 0.351,
+   "push_pull_imbalance": 0.789,
+   "groups_per_session_median": 3.0,
+   "weeks": 717
+  }
+ },
+ "paired": {
+  "R1 groups cap only minus current": {
+   "HR10": {
+    "diff": -0.079,
+    "ci95": [
+     -0.149,
+     -0.005
+    ]
+   },
+   "frequency_coverage": {
+    "diff": -0.112,
+    "ci95": [
+     -0.155,
+     -0.073
+    ]
+   },
+   "push_pull_imbalance": {
+    "diff": 0.131,
+    "ci95": [
+     0.079,
+     0.18
+    ]
+   },
+   "volume_coverage": {
+    "diff": 0.029,
+    "ci95": [
+     0.009,
+     0.052
+    ]
+   }
+  },
+  "R2 twice a week only minus current": {
+   "HR10": {
+    "diff": 0.001,
+    "ci95": [
+     -0.003,
+     0.004
+    ]
+   },
+   "frequency_coverage": {
+    "diff": 0.009,
+    "ci95": [
+     0.002,
+     0.019
+    ]
+   },
+   "push_pull_imbalance": {
+    "diff": -0.022,
+    "ci95": [
+     -0.056,
+     0.003
+    ]
+   },
+   "volume_coverage": {
+    "diff": -0.001,
+    "ci95": [
+     -0.002,
+     0.001
+    ]
+   }
+  },
+  "R4 push/pull only minus current": {
+   "HR10": {
+    "diff": -0.14,
+    "ci95": [
+     -0.209,
+     -0.087
+    ]
+   },
+   "frequency_coverage": {
+    "diff": -0.006,
+    "ci95": [
+     -0.026,
+     0.02
+    ]
+   },
+   "push_pull_imbalance": {
+    "diff": -0.134,
+    "ci95": [
+     -0.29,
+     0.004
+    ]
+   },
+   "volume_coverage": {
+    "diff": -0.017,
+    "ci95": [
+     -0.023,
+     -0.009
+    ]
+   }
+  },
+  "all rules minus current": {
+   "HR10": {
+    "diff": -0.225,
+    "ci95": [
+     -0.337,
+     -0.134
+    ]
+   },
+   "frequency_coverage": {
+    "diff": -0.079,
+    "ci95": [
+     -0.113,
+     -0.043
+    ]
+   },
+   "push_pull_imbalance": {
+    "diff": -0.093,
+    "ci95": [
+     -0.208,
+     -0.019
+    ]
+   },
+   "volume_coverage": {
+    "diff": 0.003,
+    "ci95": [
+     -0.004,
+     0.013
+    ]
+   }
+  },
+  "all rules, slack 0 minus current": {
+   "HR10": {
+    "diff": -0.262,
+    "ci95": [
+     -0.401,
+     -0.149
+    ]
+   },
+   "frequency_coverage": {
+    "diff": -0.139,
+    "ci95": [
+     -0.185,
+     -0.09
+    ]
+   },
+   "push_pull_imbalance": {
+    "diff": -0.11,
+    "ci95": [
+     -0.515,
+     0.316
+    ]
+   },
+   "volume_coverage": {
+    "diff": -0.124,
+    "ci95": [
+     -0.16,
+     -0.09
+    ]
+   }
+  },
+  "all rules, slack 6 minus current": {
+   "HR10": {
+    "diff": -0.184,
+    "ci95": [
+     -0.279,
+     -0.103
+    ]
+   },
+   "frequency_coverage": {
+    "diff": -0.091,
+    "ci95": [
+     -0.122,
+     -0.06
+    ]
+   },
+   "push_pull_imbalance": {
+    "diff": 0.019,
+    "ci95": [
+     -0.048,
+     0.077
+    ]
+   },
+   "volume_coverage": {
+    "diff": 0.028,
+    "ci95": [
+     0.009,
+     0.049
+    ]
+   }
+  },
+  "all rules, cap +1 minus current": {
+   "HR10": {
+    "diff": -0.171,
+    "ci95": [
+     -0.248,
+     -0.11
+    ]
+   },
+   "frequency_coverage": {
+    "diff": -0.034,
+    "ci95": [
+     -0.064,
+     -0.004
+    ]
+   },
+   "push_pull_imbalance": {
+    "diff": -0.057,
+    "ci95": [
+     -0.277,
+     0.182
+    ]
+   },
+   "volume_coverage": {
+    "diff": -0.0,
+    "ci95": [
+     -0.01,
+     0.01
+    ]
+   }
+  }
+ },
+ "pass_rules": {
+  "P1_top10_drop_at_most_0_05": false,
+  "P2_more_balanced": false
+ }
+}

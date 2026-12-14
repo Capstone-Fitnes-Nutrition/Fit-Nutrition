@@ -34,14 +34,18 @@ import kotlin.random.Random
  *    replayed from the user's feedback. Replaying real logs showed a weak prior and Thompson
  *    sampling made picks worse, so the prior is strong and exploration is off by default.
  * 5. A training-need re-rank ([TrainingNeed]) boosts muscle groups short of ACSM's 10 weekly
- *    sets, so the week stays balanced: on 48 held-out lifters, push/pull imbalance fell from
- *    1.15 to 0.85 and guideline coverage rose from .507 to .524, for .049 of top-10 accuracy.
+ *    sets or trained on fewer than 2 days this week (Schoenfeld et al. 2016), so the week stays
+ *    balanced: on 48 held-out lifters, push/pull imbalance fell from 1.15 to 0.85 and guideline
+ *    coverage rose from .507 to .524, for .049 of top-10 accuracy. Adding the 2-days rule cost
+ *    nothing (+.001) and raised the share of groups trained twice a week from .385 to .394
+ *    (ml/results/workout_rules_eval.json). The [SessionShape] rules are tested but off.
  * 6. Sets, reps, effort and load from the ACSM 2026 position stand ([Acsm2026]).
  */
 class WorkoutEngineV2(
     private val model: WorkoutModel,
     private val exploreScale: Double = EXPLORE_SCALE,
-    private val randomFor: (Long) -> Random = { Random(it) }
+    private val randomFor: (Long) -> Random = { Random(it) },
+    private val enforceSessionShape: Boolean = SessionShape.ENFORCED
 ) : RecommendationEngine<WorkoutRecommendationContext, Exercise, PrescribedExercise> {
 
     val featureKeys: List<String> =
@@ -119,6 +123,7 @@ class WorkoutEngineV2(
 
         val w = learnerFor(context, preferences).sample(randomFor(nowMillis), exploreScale)
         val weekly = TrainingNeed.weeklySets(context.recentWorkouts, nowMillis)
+        val weeklyDays = TrainingNeed.weeklyDays(context.recentWorkouts, nowMillis)
 
         val template = model.template(context.daysPerWeek)
         val byMinutes = context.sessionMinutes?.let { it / MINUTES_PER_EXERCISE }
@@ -132,8 +137,10 @@ class WorkoutEngineV2(
         while (picked.size < count) {
             val pairRaw = remaining.map { c -> picked.sumOf { model.pairWeight(c.id, it.exercise.id) } }
             val pairZ = MealEngineV2.zScores(pairRaw.map { ln(1.0 + 10.0 * it) })
-            val planned = TrainingNeed.withPlanned(weekly, picked.map { it.exercise.bodyPart })
-            val needZ = MealEngineV2.zScores(remaining.map { TrainingNeed.need(it.bodyPart, planned) })
+            val pickedParts = picked.map { it.exercise.bodyPart }
+            val planned = TrainingNeed.withPlanned(weekly, pickedParts)
+            val plannedDays = TrainingNeed.withPlannedDay(weeklyDays, pickedParts)
+            val needZ = MealEngineV2.zScores(remaining.map { TrainingNeed.need(it.bodyPart, planned, plannedDays) })
             val steps = remaining.mapIndexed { k, c ->
                 val z = zIndex.getValue(c.id)
                 val x = DoubleArray(featureKeys.size)
@@ -146,7 +153,15 @@ class WorkoutEngineV2(
                 Step(c, x, score, pairRaw[k], needZ[k], TrainingNeed.reason(c.bodyPart, planned))
             }.sortedWith(compareByDescending<Step> { it.score }.thenBy { it.exercise.id })
             lastScores = steps
-            val allowed = steps.filter { (perBodyPart[it.exercise.bodyPart.lowercase()] ?: 0) < MAX_PER_BODY_PART }
+            val underCap = steps.filter { (perBodyPart[it.exercise.bodyPart.lowercase()] ?: 0) < MAX_PER_BODY_PART }
+            val allowed = if (enforceSessionShape) {
+                underCap.filter {
+                    SessionShape.withinGroupCap(it.exercise.bodyPart, pickedParts) &&
+                        SessionShape.keepsPushPullBalance(it.exercise.bodyPart, planned, TrainingNeed.PLANNED_SETS)
+                }.ifEmpty { underCap }
+            } else {
+                underCap
+            }
             // Compound lift first (91% of coach program days open with one).
             val next = (if (picked.isEmpty()) allowed.firstOrNull { isCompound(it.exercise) } else null)
                 ?: allowed.firstOrNull() ?: break
