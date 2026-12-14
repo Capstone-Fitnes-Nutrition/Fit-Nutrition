@@ -233,7 +233,7 @@ fun ProfileScreen(
 @Composable
 private fun ProfileSummary(profile: User?, email: String, onEdit: () -> Unit) {
     val displayValue = { value: String -> value.ifBlank { "Not set" } }
-    // Reason: the stored word is the one the engines match on, which is not always the one
+    // The stored word is the one the engines match on, which is not always the one
     // the user tapped — they chose Dumbbells and Peanuts, and the profile holds dumbbell and
     // peanut. Reading back the label keeps the summary honest about what was picked.
     val listValue = { values: List<String>?, options: List<ChipOption>, ifEmpty: String ->
@@ -287,7 +287,7 @@ private fun ProfileSummary(profile: User?, email: String, onEdit: () -> Unit) {
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold
             )
-            // Reason: this card held nothing but its own heading. Every value in it is asked
+            // This card held nothing but its own heading. Every value in it is asked
             // for in the editor and used by the meal engine, so there was no way to check
             // what the suggestions were being ranked against without opening the editor.
             Spacer(modifier = Modifier.height(12.dp))
@@ -570,7 +570,7 @@ private fun ProfileErrorCard(message: String, onRetry: () -> Unit) {
 /**
  * One choice in a [MultiSelectField]: what the user reads, and what gets stored.
  *
- * Reason: the two differ where the stored word has to match a vocabulary the user does not
+ * The two differ where the stored word has to match a vocabulary the user does not
  * see. "Resistance band" reads better than "band", but the exercise API calls it band and the
  * equipment filter matches on that; storing the label would quietly exclude every band
  * exercise. Same for "Jump rope" against rope, and "Full gym", which the filter treats as

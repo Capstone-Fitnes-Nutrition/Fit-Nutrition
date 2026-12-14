@@ -2,13 +2,10 @@ package sheridan.dheripu.fitnutrition.model.recommendation
 
 import sheridan.dheripu.fitnutrition.model.RecommendationResponse
 
-/** Feature scores for one candidate plus their weighted total. */
+/** Each feature score for an item plus the weighted total. */
 data class ScoreBreakdown(val total: Double, val features: Map<String, Double>)
 
-/**
- * Feature weights. Defaults are hand-tuned; once enough feedback exists these can be replaced
- * by weights learned from accepted versus dismissed suggestions.
- */
+/** How much each feature counts. The defaults were tuned by hand. */
 data class ScoringWeights(val weights: Map<String, Double>) {
     fun combine(features: Map<String, Double>): ScoreBreakdown {
         val totalWeight = weights.values.sum()
@@ -19,12 +16,12 @@ data class ScoringWeights(val weights: Map<String, Double>) {
     }
 }
 
-/** A hard rule: a candidate that fails it is never shown. */
+/** Hard rule. If an item fails it, it is never shown. */
 fun interface CandidateFilter<C, T> {
     fun keep(context: C, candidate: T): Boolean
 }
 
-/** A ranked suggestion with the reasons and tags used for display and feedback. */
+/** A ranked suggestion with its reasons and tags. */
 data class ScoredRecommendation<R>(
     val recommendationId: String,
     val itemId: String,
@@ -34,7 +31,6 @@ data class ScoredRecommendation<R>(
     val tags: List<String>
 )
 
-/** Ranks [candidates] of type T for context C and returns suggestions of type R. */
 interface RecommendationEngine<C, T, R> {
     fun recommend(
         context: C,
@@ -45,8 +41,8 @@ interface RecommendationEngine<C, T, R> {
 }
 
 /**
- * Picks [count] items from [ranked] (best first), allowing at most [maxPerGroup] per group on
- * the first pass and filling any remaining slots from the leftovers in rank order.
+ * Picks [count] items from [ranked], at most [maxPerGroup] from each group at first so the
+ * list isn't all the same kind.
  */
 internal fun <R> pickVaried(
     ranked: List<ScoredRecommendation<R>>,
@@ -64,10 +60,8 @@ internal fun <R> pickVaried(
             perGroup[group] = (perGroup[group] ?: 0) + 1
         }
     }
-    // Reason: the remaining slots go to the least represented group first, not to whatever
-    // scores highest. Filling them by score alone handed every spare slot back to the
-    // strongest group — for a weight-loss goal that meant an all-cardio list, and the
-    // equipment the user owns never showed up however much it widened the candidate pool.
+    // fill leftover slots from the group with the fewest picks, otherwise one group
+    // (like cardio for weight loss) takes the whole list
     while (picked.size < count) {
         val next = ranked.filterNot { it in picked }.minWithOrNull(
             compareBy<ScoredRecommendation<R>> { perGroup[groupOf(it)] ?: 0 }
@@ -81,7 +75,7 @@ internal fun <R> pickVaried(
     return picked
 }
 
-/** Orders by total score, breaking ties by item id so results are deterministic. */
+/** Sort by score, ties broken by id so the order is always the same. */
 internal fun <R> List<ScoredRecommendation<R>>.ranked(): List<ScoredRecommendation<R>> =
     sortedWith(compareByDescending<ScoredRecommendation<R>> { it.score.total }.thenBy { it.itemId })
 

@@ -28,7 +28,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         OnDeviceAi.init(this)
-        // Reason: Android draws behind the status and navigation bars. Without this the app
+        // Android draws behind the status and navigation bars. Without this the app
         // letterboxes itself on modern devices; with it, Scaffold's innerPadding keeps content
         // clear of the system bars and the keyboard.
         enableEdgeToEdge()

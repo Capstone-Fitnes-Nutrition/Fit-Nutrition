@@ -3,14 +3,7 @@ package sheridan.dheripu.fitnutrition.ui.screens
 import sheridan.dheripu.fitnutrition.model.recommendation.MealPick
 import sheridan.dheripu.fitnutrition.model.recommendation.PrescribedExercise
 
-/**
- * The one figure that decides whether a suggestion is worth reading, and the detail that
- * qualifies it.
- *
- * Reason: these used to be one run-on line of middle-dot separated values, which made the
- * number the user is actually choosing on — the calories, or the sets and reps — no easier to
- * find than the units beside it.
- */
+/** The main number for a suggestion (calories, or sets and reps) and the detail under it. */
 data class SuggestionMetric(val lead: String, val detail: String)
 
 object RecommendationText {
@@ -43,10 +36,7 @@ object RecommendationText {
             .ifBlank { if (prescription.durationMinutes > 0) "cardio" else "sets × reps" }
     )
 
-    /**
-     * The flat one-line form, for places with no room to split the figure out: the dismissed
-     * list, and anywhere a suggestion is named rather than offered.
-     */
+    /** One line summary, used in the dismissed list. */
     fun summary(pick: MealPick): String =
         "${servings(pick)} · ${pick.calories} kcal · ${pick.proteinGrams.toInt()} g protein"
 

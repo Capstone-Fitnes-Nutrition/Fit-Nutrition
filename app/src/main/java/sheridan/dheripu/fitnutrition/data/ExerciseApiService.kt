@@ -9,4 +9,8 @@ interface ExerciseApiService {
     @GET("exercises/bodyPart/{bodyPart}")
     fun getExercisesByBodyPart(@Path("bodyPart") bodyPart: String):
             Call<List<Exercise>>
+
+    @GET("exercises/equipment/{equipment}")
+    fun getExercisesByEquipment(@Path("equipment") equipment: String):
+            Call<List<Exercise>>
 }

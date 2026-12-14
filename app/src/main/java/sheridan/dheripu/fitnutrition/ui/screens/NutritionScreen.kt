@@ -44,7 +44,7 @@ fun NutritionScreen(
     modifier: Modifier = Modifier,
     onRecipeClick: (Int) -> Unit,
     recipeViewModel: RecipeViewModel = viewModel(),
-    // Reason: keyed so the meal card does not share state with the workout card on Fitness.
+    // Keyed so the meal card does not share state with the workout card on Fitness.
     recommendationViewModel: RecommendationViewModel = viewModel(key = "meal-recommendations"),
     padding: Modifier,
     onNavigateToNutritionAnalytics: () -> Unit,
@@ -61,7 +61,7 @@ fun NutritionScreen(
         recipeViewModel.searchRecipes()
     }
 
-    // Reason: one scrolling list for the whole screen. With a plain Column the recipe list was
+    // One scrolling list for the whole screen. With a plain Column the recipe list was
     // squeezed to nothing as soon as the recommendation card filled with suggestions.
     LazyColumn(
         modifier = modifier
@@ -199,7 +199,7 @@ fun RecipeFiltersSection(
     var maxCalories by remember { mutableStateOf(currentFilters.maxCalories?.toString() ?: "") }
     var minProtein by remember { mutableStateOf(currentFilters.minProtein?.toString() ?: "") }
 
-    // Reason: the list supplies the screen's horizontal gutter, so this adds vertical
+    // The list supplies the screen's horizontal gutter, so this adds vertical
     // breathing room only. Padding all four sides here set the search field and the filter
     // chips 16dp further in than the cards above them.
     Column(
@@ -392,7 +392,7 @@ fun RecipeCard(recipe: Recipe,
 
                 // Diets/Tags
                 if (recipe.diets.isNotEmpty()) {
-                    // Reason: a plain Row gave the chips no way to wrap, so a fourth diet was
+                    // A plain Row gave the chips no way to wrap, so a fourth diet was
                     // squeezed into whatever width was left and "Lacto ovo vegetarian" came
                     // out one letter per line.
                     FlowRow(

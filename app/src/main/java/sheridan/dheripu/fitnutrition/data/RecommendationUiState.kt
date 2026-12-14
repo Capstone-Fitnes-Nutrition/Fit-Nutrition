@@ -12,27 +12,23 @@ sealed interface RecommendationUiState {
     data class NeedsProfile(val missingFields: List<String>) : RecommendationUiState
     data class Error(val message: String) : RecommendationUiState
 
-    /** The states that hold suggestions, so the card can treat meals and workouts alike. */
+    /** Shared fields for the meal and workout states. */
     sealed interface Suggestions : RecommendationUiState {
         val note: String?
         val handledIds: Set<String>
         val notice: String?
 
-        /** Dismissed suggestions, newest first, still restorable. */
+        /** Dismissed items, newest first. */
         val dismissedIds: List<String>
 
-        /** The newest dismissal while the undo offer is still worth showing. */
+        /** Item the undo button would bring back. */
         val undoableId: String?
 
-        /** True while a dismissal can still be filled from what the engine already ranked. */
+        /** True if there are spare ranked items to fill a dismissed slot. */
         val hasReserves: Boolean
     }
 
-    /**
-     * [handledIds] are suggestions the user already logged; [notice] is a one-line status.
-     * [dismissed] keeps what the user turned down so it can be restored, which is why a
-     * dismissal is removed from [items] rather than from the state altogether.
-     */
+    /** [handledIds] are already logged items, [dismissed] are kept so they can be restored. */
     data class Meals(
         val items: List<ScoredRecommendation<MealPick>>,
         override val note: String?,

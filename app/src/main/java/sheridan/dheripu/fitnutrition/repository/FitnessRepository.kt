@@ -38,4 +38,37 @@ class FitnessRepository {
             }
         })
     }
+
+    /**
+     * Exercises that use one piece of equipment. The API's free plan returns only the first ten
+     * per body part, sorted by equipment, so a body part page can be all barbells; this is how a
+     * home setup still finds exercises it can do.
+     */
+    fun getExercisesByEquipment(
+        equipment: String,
+        onSuccess: (List<Exercise>) -> Unit,
+        onError: (String) -> Unit
+    ) {
+        if (equipment.isBlank() || !RetrofitInstance.isConfigured) {
+            onError("Exercise API key is missing or no equipment was given")
+            return
+        }
+        RetrofitInstance.api.getExercisesByEquipment(equipment.lowercase())
+            .enqueue(object : Callback<List<Exercise>> {
+                override fun onResponse(
+                    call: Call<List<Exercise>>,
+                    response: Response<List<Exercise>>
+                ) {
+                    if (response.isSuccessful) {
+                        onSuccess(response.body().orEmpty())
+                    } else {
+                        onError("Couldn't load exercises (error ${response.code()})")
+                    }
+                }
+
+                override fun onFailure(call: Call<List<Exercise>>, t: Throwable) {
+                    onError("Failed to fetch exercises for $equipment")
+                }
+            })
+    }
 }

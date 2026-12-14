@@ -6,42 +6,38 @@ import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.aggregate.AggregationResult
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.DistanceRecord
+import androidx.health.connect.client.records.Record
+import androidx.health.connect.client.records.metadata.Device
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.RestingHeartRateRecord
 import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
 import androidx.health.connect.client.request.AggregateRequest
+import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import kotlinx.coroutines.CancellationException
 import sheridan.dheripu.fitnutrition.model.HealthMetrics
 import sheridan.dheripu.fitnutrition.model.health.ActivityLevel
+import sheridan.dheripu.fitnutrition.model.health.SourceDeviceKind
+import sheridan.dheripu.fitnutrition.model.health.WatchSource
+import sheridan.dheripu.fitnutrition.model.health.WatchSources
+import kotlin.reflect.KClass
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
 
 /**
- * Reads daily metrics from Health Connect, Android's on-device health store.
- *
- * This is where a Fitbit's data arrives now: the watch syncs to the Google Health app, which
- * writes steps, sleep, heart rate and workouts into Health Connect, and we read them from
- * there. Any other app that writes to Health Connect feeds this just the same, which is the
- * point of reading the platform store rather than one vendor's API.
- *
- * Everything is aggregated per calendar day in the device's own time zone, so a day here means
- * the same thing it means in [HealthMetrics.date] and in the Realtime Database keys.
+ * Reads daily totals from Health Connect. Any watch or app that syncs into Health Connect
+ * shows up here. Days are calendar days in the phone's time zone.
  */
 class HealthConnectDataSource(
     private val context: Context,
     private val zone: ZoneId = ZoneId.systemDefault()
 ) : HealthDataSource {
 
-    /**
-     * Created lazily, and only when the platform is actually there. [HealthConnectClient.getOrCreate]
-     * throws on a device with no provider, which is every emulator without the Health Connect
-     * app installed.
-     */
+    // getOrCreate throws if Health Connect isn't installed, so only make it when it is.
     private val client: HealthConnectClient? by lazy {
         if (!isConfigured) null else runCatching { HealthConnectClient.getOrCreate(context) }
             .onFailure { Log.w(TAG, "Health Connect unavailable: ${it.message}") }
@@ -60,10 +56,7 @@ class HealthConnectDataSource(
         HealthPermission.getReadPermission(ExerciseSessionRecord::class)
     )
 
-    /**
-     * Steps alone is enough to be useful, so a user who granted only that is connected. The
-     * other reads degrade to zero on their own.
-     */
+    // Steps permission is enough to count as connected, the rest just read as 0.
     override suspend fun isConnected(): Boolean {
         val granted = grantedPermissions() ?: return false
         return HealthPermission.getReadPermission(StepsRecord::class) in granted
@@ -92,10 +85,7 @@ class HealthConnectDataSource(
         return Result.success(metricsFrom(day, totals))
     }
 
-    /**
-     * A day Health Connect has nothing for is left out rather than stored as zeroes, so the
-     * alert rules do not read a gap as a day of no sleep.
-     */
+    // Skip empty days so the sleep alert doesn't treat a gap as zero sleep.
     override suspend fun fetchRecentDays(days: Int): List<HealthMetrics> {
         val today = LocalDate.now(zone)
         return (0 until days).mapNotNull { offset ->
@@ -104,8 +94,63 @@ class HealthConnectDataSource(
         }
     }
 
-    /** Nothing is cached here; the user revokes access in the Health Connect settings. */
+    // Every record carries the app that wrote it (dataOrigin) and, if that app filled it in,
+    // the device. That is how the screen can name the watch instead of just "Health Connect".
+    override suspend fun sourcesFor(date: String): List<WatchSource> {
+        val day = runCatching { LocalDate.parse(date, dateFormatter) }.getOrNull()
+            ?: return emptyList()
+        val client = client ?: return emptyList()
+        if (!isConnected()) return emptyList()
+        val range = TimeRangeFilter.between(day.atStartOfDay(), day.plusDays(1).atStartOfDay())
+        val found = SOURCE_TYPES.flatMap { type -> readSources(client, type, range) }
+        return WatchSources.merge(found)
+    }
+
+    private suspend fun readSources(
+        client: HealthConnectClient,
+        type: KClass<out Record>,
+        range: TimeRangeFilter
+    ): List<WatchSource> = try {
+        client.readRecords(ReadRecordsRequest(type, range)).records.map { record ->
+            val device = record.metadata.device
+            val origin = record.metadata.dataOrigin.packageName
+            WatchSource(
+                packageName = origin,
+                appName = WatchSources.appName(origin),
+                deviceName = WatchSources.deviceName(device?.manufacturer, device?.model),
+                deviceKind = kindOf(device)
+            )
+        }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        // a missing permission for one type shouldn't hide the others
+        Log.w(TAG, "Could not read sources for ${type.simpleName}: ${error.message}")
+        emptyList()
+    }
+
+    private fun kindOf(device: Device?): SourceDeviceKind = when (device?.type) {
+        null -> SourceDeviceKind.UNKNOWN
+        Device.TYPE_WATCH -> SourceDeviceKind.WATCH
+        Device.TYPE_FITNESS_BAND -> SourceDeviceKind.BAND
+        Device.TYPE_RING -> SourceDeviceKind.RING
+        Device.TYPE_PHONE -> SourceDeviceKind.PHONE
+        Device.TYPE_UNKNOWN -> SourceDeviceKind.UNKNOWN
+        else -> SourceDeviceKind.OTHER
+    }
+
+    // Nothing cached here.
     override fun disconnect() = Unit
+
+    /** Takes back every Health Connect grant, for the dev panel's reset. */
+    suspend fun revokeAccess(): Result<Unit> = try {
+        client?.permissionController?.revokeAllPermissions()
+        Result.success(Unit)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        Result.failure(error)
+    }
 
     private suspend fun grantedPermissions(): Set<String>? = try {
         client?.permissionController?.getGrantedPermissions()
@@ -147,6 +192,12 @@ class HealthConnectDataSource(
             "Health Connect is not available on this device. Install it from Play, or switch " +
                 "on sample data."
         const val NOT_PERMITTED = "Grant Health Connect access to read your daily metrics."
+
+        private val SOURCE_TYPES = listOf(
+            StepsRecord::class,
+            RestingHeartRateRecord::class,
+            SleepSessionRecord::class
+        )
 
         private val AGGREGATES = setOf(
             StepsRecord.COUNT_TOTAL,

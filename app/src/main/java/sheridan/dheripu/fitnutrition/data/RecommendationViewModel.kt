@@ -14,6 +14,7 @@ import kotlinx.coroutines.launch
 import sheridan.dheripu.fitnutrition.AuthManager
 import sheridan.dheripu.fitnutrition.model.ContextPreparation
 import sheridan.dheripu.fitnutrition.model.Exercise
+import sheridan.dheripu.fitnutrition.model.WorkoutRecommendationContext
 import sheridan.dheripu.fitnutrition.model.MealRecommendationContext
 import sheridan.dheripu.fitnutrition.model.NutritionLog
 import sheridan.dheripu.fitnutrition.model.RecipeFilters
@@ -30,6 +31,7 @@ import sheridan.dheripu.fitnutrition.model.recommendation.RecommendationType
 import sheridan.dheripu.fitnutrition.model.recommendation.ScoredRecommendation
 import sheridan.dheripu.fitnutrition.model.recommendation.UserPreferenceProfile
 import sheridan.dheripu.fitnutrition.model.recommendation.WorkoutRecommendationEngine
+import sheridan.dheripu.fitnutrition.model.recommendation.WorkoutRules
 import sheridan.dheripu.fitnutrition.model.recommendation.WorkoutTargetPlanner
 import sheridan.dheripu.fitnutrition.repository.FirebaseRecommendationDataSource
 import sheridan.dheripu.fitnutrition.repository.RecommendationDataException
@@ -37,8 +39,8 @@ import sheridan.dheripu.fitnutrition.repository.RecommendationDataSource
 import java.time.ZoneId
 
 /**
- * Runs the recommendation pipeline: context, candidates, learned preferences, engine ranking,
- * then logs what was shown and what the user did with it.
+ * Loads the context and candidates, ranks them with the engines, and logs what was shown
+ * and what the user did with it.
  */
 class RecommendationViewModel(
     private val dataSource: RecommendationDataSource = FirebaseRecommendationDataSource(),
@@ -46,7 +48,7 @@ class RecommendationViewModel(
         MealRecommendationEngine(embedder = OnDeviceAi.embedder),
     private val workoutEngine: WorkoutRecommendationEngine =
         WorkoutRecommendationEngine(embedder = OnDeviceAi.embedder),
-    /** Where ranking runs: the on-device model is too slow for the main thread. */
+    // ranking runs off the main thread because the model is slow
     private val rankingDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val clock: () -> Long = System::currentTimeMillis,
     private val userIdProvider: () -> String? = { AuthManager.currentUser?.uid }
@@ -55,17 +57,10 @@ class RecommendationViewModel(
     private val _state = MutableStateFlow<RecommendationUiState>(RecommendationUiState.Idle)
     val state: StateFlow<RecommendationUiState> = _state.asStateFlow()
 
-    /**
-     * Items dismissed in this session, with when it happened.
-     *
-     * Reason: the feedback log is the durable record, but writing it is a round trip that may
-     * still be in flight — or may have failed — when the user hits refresh. Suppressing locally
-     * as well is what makes a dismissal stick straight away instead of handing back the
-     * suggestion the user just turned down.
-     */
+    // dismissals from this session, so a refresh hides them even before Firestore saves
     private val sessionDismissals = mutableMapOf<String, Long>()
 
-    /** Which page of recipes to ask for next, so refreshing widens the pool. */
+    // next recipe page, so refresh gets new recipes
     private var mealPage = 0
 
     fun loadMeals() = load { userId, previous ->
@@ -98,16 +93,23 @@ class RecommendationViewModel(
             is ContextPreparation.Ready -> {
                 val profileContext = preparation.value.context
                 val syncedLevel = attempt { dataSource.latestActivityLevel() }
-                val context = profileContext.copy(
-                    activityLevel = syncedLevel ?: profileContext.activityLevel
+                val level = WorkoutRules.higherActivityLevel(
+                    profileContext.activityLevel,
+                    syncedLevel
                 )
-                val candidates = exercisesFor(WorkoutTargetPlanner.bodyPartsFor(context))
+                val raisedBySync = syncedLevel != null && level != profileContext.activityLevel
+                val context = profileContext.copy(activityLevel = level)
+                val candidates = withEquipmentFallback(
+                    context,
+                    exercisesFor(WorkoutTargetPlanner.bodyPartsFor(context))
+                )
                 val preferences = preferencesFor(userId)
                 val response = withContext(rankingDispatcher) {
                     workoutEngine.recommend(context, candidates, preferences, clock())
                 }
                 recordShown(userId, RecommendationType.WORKOUT, response.recommendations)
-                val syncedNote = syncedLevel?.let { "Using today's synced activity level ($it)." }
+                val syncedNote = level.takeIf { raisedBySync }
+                    ?.let { "Using today's synced activity level ($it), above your profile's." }
                 RecommendationUiState.Workout(
                     items = response.recommendations,
                     note = noteOf(context.historyNote, syncedNote, response),
@@ -119,7 +121,7 @@ class RecommendationViewModel(
         }
     }
 
-    /** Logs the meal or exercise and records the positive feedback. */
+    /** Logs the meal or exercise and saves it as positive feedback. */
     fun accept(recommendationId: String) {
         val userId = userIdProvider() ?: return
         when (val current = _state.value) {
@@ -133,22 +135,15 @@ class RecommendationViewModel(
         }
     }
 
-    /**
-     * Hides the suggestion, remembers it so it can be restored, and records the negative
-     * feedback with an optional reason.
-     */
+    /** Hides the suggestion (it can be undone) and saves negative feedback. */
     fun dismiss(recommendationId: String, reason: String = "") {
         val userId = userIdProvider() ?: return
-        // Reason: logging that a replacement was shown is a suspend call, so the swap is
-        // decided here and recorded with the dismissal in the one coroutine below.
         var shown: ScoredRecommendation<*>? = null
         val (dismissed, type) = when (val current = _state.value) {
             is RecommendationUiState.Meals -> {
                 val item = current.items.firstOrNull { it.recommendationId == recommendationId }
                     ?: return
-                // Reason: a dismissal used to leave a gap, and enough of them emptied the card
-                // with nothing to refill it. The engine already ranked more than it showed, so
-                // the next best one takes the freed slot without another request.
+                // fill the empty slot with the next best ranked item
                 val replacement = current.reserves.firstOrNull()
                 _state.value = current.copy(
                     items = current.items - item + listOfNotNull(replacement),
@@ -191,10 +186,6 @@ class RecommendationViewModel(
         }
     }
 
-    /**
-     * What the card says after a dismissal: what took the freed slot, or that the engine has
-     * run out of ranked candidates and a refresh is what brings more.
-     */
     private fun refilledNotice(replacementName: String?, reservesBefore: List<*>): String? =
         when {
             replacementName != null -> "Swapped in $replacementName."
@@ -202,11 +193,7 @@ class RecommendationViewModel(
             else -> null
         }
 
-    /**
-     * Puts a dismissed suggestion back in the list and clears its suppression, so the next
-     * refresh can offer it again. Logged as [FeedbackAction.RESTORED] so the undo outlives this
-     * session and cancels the dismissal's negative signal.
-     */
+    /** Undo for dismiss. Puts the item back and logs RESTORED. */
     fun restore(recommendationId: String) {
         val userId = userIdProvider() ?: return
         val (restored, type) = when (val current = _state.value) {
@@ -216,7 +203,8 @@ class RecommendationViewModel(
                 _state.value = current.copy(
                     items = (current.items + item).sortedByDescending { it.score.total },
                     dismissed = current.dismissed - item,
-                    undoableId = current.undoableId.takeIf { it != recommendationId }
+                    undoableId = current.undoableId.takeIf { it != recommendationId },
+                    notice = null
                 )
                 item to RecommendationType.MEAL
             }
@@ -226,7 +214,8 @@ class RecommendationViewModel(
                 _state.value = current.copy(
                     items = (current.items + item).sortedByDescending { it.score.total },
                     dismissed = current.dismissed - item,
-                    undoableId = current.undoableId.takeIf { it != recommendationId }
+                    undoableId = current.undoableId.takeIf { it != recommendationId },
+                    notice = null
                 )
                 item to RecommendationType.WORKOUT
             }
@@ -242,7 +231,6 @@ class RecommendationViewModel(
         }
     }
 
-    /** Drops the undo offer without restoring anything. */
     fun clearUndo() {
         _state.update { state ->
             when (state) {
@@ -326,11 +314,7 @@ class RecommendationViewModel(
         }
     }
 
-    /**
-     * Runs a load, handing the block the state it replaces. Reason: the state is set to Loading
-     * before the block runs, so a block that needs what was on screen — the dismissed list it
-     * must carry over — cannot read it back off the flow.
-     */
+    // passes the old state to the block, since the flow is already Loading by then
     private fun load(block: suspend (String, RecommendationUiState) -> RecommendationUiState) {
         val userId = userIdProvider()
         if (userId == null) {
@@ -370,10 +354,22 @@ class RecommendationViewModel(
         return loaded.flatten()
     }
 
-    /**
-     * The learned profile, widened by the dismissals made in this session. Expired session
-     * entries are dropped first, so the local set suppresses for the same window as the log.
-     */
+    // if no body part exercise passes the filters, search by the user's equipment instead
+    private suspend fun withEquipmentFallback(
+        context: WorkoutRecommendationContext,
+        candidates: List<Exercise>
+    ): List<Exercise> {
+        val usable = candidates.any { exercise ->
+            WorkoutRules.all.all { rule -> rule.keep(context, exercise) }
+        }
+        if (usable) return candidates
+        val extra = WorkoutRules.fallbackEquipment(context).flatMap { equipment ->
+            attempt { dataSource.exercisesForEquipment(equipment) }.orEmpty()
+        }
+        return candidates + extra
+    }
+
+    // learned preferences plus this session's dismissals
     private suspend fun preferencesFor(userId: String): UserPreferenceProfile {
         val now = clock()
         sessionDismissals.entries
@@ -414,15 +410,8 @@ class RecommendationViewModel(
     )
 
     /**
-     * What to ask Spoonacular for.
-     *
-     * Reason: only the diet was being sent, so the restrictions and the calorie target were
-     * enforced locally over whatever single page came back. A page of dairy recipes for a
-     * dairy-free user left nothing to rank and the card said no recipes matched. Excluding
-     * server side keeps the page usable; the local filters stay as the backstop.
-     *
-     * The offset advances per load so a refresh sees candidates it has not already ranked,
-     * rather than re-ranking one page and returning the same three suggestions.
+     * Filters for the Spoonacular search (diet, intolerances, max calories) so the API
+     * filters too. The page moves on each load so refresh shows new recipes.
      */
     private fun filtersFor(context: MealRecommendationContext): RecipeFilters {
         val preference = context.dietaryPreference.orEmpty().trim()
@@ -451,7 +440,7 @@ class RecommendationViewModel(
         response.rationale.takeIf { response.recommendations.isEmpty() }
     ).joinToString(" ").ifBlank { null }
 
-    /** Runs a non-essential step; failure returns null instead of failing the whole flow. */
+    // for optional steps, returns null on failure instead of failing everything
     private suspend fun <T> attempt(block: suspend () -> T): T? = try {
         block()
     } catch (cancelled: CancellationException) {
@@ -463,7 +452,7 @@ class RecommendationViewModel(
     private companion object {
         const val TOTAL_SCORE = "total"
 
-        /** A meal target is a floor, not a ceiling; allow headroom so the pool is not starved. */
+        // search up to 2x the meal target so we still get enough recipes
         const val CALORIE_HEADROOM = 2
         const val RECIPE_PAGE_SIZE = 20
         const val RECIPE_PAGES = 5

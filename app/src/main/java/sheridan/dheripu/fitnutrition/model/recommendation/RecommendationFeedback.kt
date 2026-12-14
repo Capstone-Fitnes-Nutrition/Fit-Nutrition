@@ -1,22 +1,13 @@
 package sheridan.dheripu.fitnutrition.model.recommendation
 
-/** Which recommendation surface produced a suggestion. */
 enum class RecommendationType { MEAL, WORKOUT }
 
-/**
- * What the user did with a suggestion; every action is logged so ranking can learn from it.
- *
- * [RESTORED] undoes a [DISMISSED]: the item stops being hidden and the dismissal's negative
- * signal is cancelled, so an accidental tap does not quietly bias ranking for good.
- */
+/** What the user did with a suggestion. RESTORED is the undo for DISMISSED. */
 enum class FeedbackAction { SHOWN, ACCEPTED, DISMISSED, COMPLETED, RESTORED }
 
 /**
- * One feedback event, stored under users/{uid}/recommendationFeedback.
- *
- * Default values keep the class constructible by Firestore's `toObject`.
- * [scoreSnapshot] records the feature scores the user saw, so a learned ranker can later be
- * trained on exactly what was shown.
+ * One feedback event, saved in users/{uid}/recommendationFeedback.
+ * Defaults are needed for Firestore's toObject. [scoreSnapshot] keeps the scores the user saw.
  */
 data class RecommendationFeedback(
     val id: String = "",
@@ -31,36 +22,30 @@ data class RecommendationFeedback(
 )
 
 /**
- * Per-user tag affinities in the range -1..1, learned from feedback events.
- *
- * [dismissedItemIds] holds only the *recent* dismissals, which the engines drop outright. A
- * dismissal keeps affecting ranking through [affinities] long after it stops hiding the item.
- * [tasteExamples] are the most recent reactions as text, newest first, for the on-device model.
+ * What we learned about a user from their feedback.
+ * [affinities]: how much they like each tag, from -1 to 1.
+ * [dismissedItemIds]: recently dismissed items, which get hidden.
+ * [tasteExamples]: their latest reactions as text, for the on-device model.
  */
 data class UserPreferenceProfile(
     val affinities: Map<String, Double> = emptyMap(),
     val dismissedItemIds: Set<String> = emptySet(),
     val tasteExamples: List<TasteExample> = emptyList()
 ) {
-    /** Mean affinity of the tags this profile has seen; unknown tags are ignored. */
+    /** Average affinity of the tags we know about. */
     fun affinityFor(tags: Collection<String>): Double {
         val known = tags.mapNotNull { affinities[normalizeTag(it)] }
         return if (known.isEmpty()) 0.0 else known.average()
     }
 }
 
-/** Turns raw feedback into a [UserPreferenceProfile]. */
+/** Builds a [UserPreferenceProfile] from feedback events. */
 object PreferenceLearner {
-    // Reason: adding a prior to the event count shrinks affinities for tags seen only once or
-    // twice, so a single accept does not dominate ranking.
+    // so one accept on a new tag doesn't count too much
     private const val PRIOR_EVENTS = 2.0
     private const val MAX_TASTE_EXAMPLES = 30
 
-    /**
-     * How long a dismissed suggestion stays hidden. Long enough that refreshing does not hand
-     * back what the user just rejected, short enough that a good suggestion is not lost for
-     * good over one dismissal.
-     */
+    /** How long a dismissed item stays hidden (10 minutes). */
     const val DISMISSAL_WINDOW_MILLIS = 10 * 60 * 1000L
 
     fun build(
@@ -84,12 +69,7 @@ object PreferenceLearner {
         )
     }
 
-    /**
-     * The newest reactions as text, capped per recommendation type.
-     *
-     * Reason: one cap across both types let a long run of logged workouts push every meal
-     * reaction out, leaving the meal taste to the goal text alone.
-     */
+    // newest reactions as text, capped per type so workouts don't push out all the meals
     private fun tasteExamples(events: List<RecommendationFeedback>): List<TasteExample> = events
         .sortedByDescending { it.createdAt }
         .mapNotNull { event ->
@@ -102,19 +82,8 @@ object PreferenceLearner {
         .values
         .flatMap { it.take(MAX_TASTE_EXAMPLES) }
 
-    /**
-     * Items to hide: those whose most recent dismissal is still inside the window and has not
-     * been restored since.
-     *
-     * Reason: judging this per item on the newest dismissal against the newest restore is what
-     * makes an undo work across a reload. Looking only for a DISMISSED event meant a restored
-     * item stayed hidden for the rest of the window however many times the user asked for it
-     * back.
-     *
-     * A restore wins a tie. Two events can carry the same millisecond, and in that case the
-     * user's "bring it back" is the one to honour: the cost of honouring it wrongly is one
-     * unwanted suggestion, against a suggestion the user explicitly asked for staying hidden.
-     */
+    // Hide items dismissed in the last 10 minutes, unless they were restored after.
+    // A restore at the same millisecond counts as restored.
     private fun suppressedItemIds(
         events: List<RecommendationFeedback>,
         nowMillis: Long
@@ -132,15 +101,11 @@ object PreferenceLearner {
         }
         .keys
 
-    /**
-     * True while the dismissal is still inside the suppression window. An event with no
-     * timestamp counts as expired, so a missing `createdAt` cannot hide an item forever.
-     */
+    // no timestamp counts as expired so it can't hide an item forever
     private fun RecommendationFeedback.isRecent(nowMillis: Long): Boolean =
         createdAt > 0L && nowMillis - createdAt in 0 until DISMISSAL_WINDOW_MILLIS
 
-    // Reason: RESTORED carries +1 so it offsets the -1 the dismissal it undoes contributed.
-    // The pair then averages to roughly neutral rather than leaving a penalty behind.
+    // RESTORED is +1 so it cancels out the -1 from the dismissal
     private fun signalOf(action: FeedbackAction): Double? = when (action) {
         FeedbackAction.SHOWN -> null
         FeedbackAction.ACCEPTED, FeedbackAction.COMPLETED, FeedbackAction.RESTORED -> 1.0

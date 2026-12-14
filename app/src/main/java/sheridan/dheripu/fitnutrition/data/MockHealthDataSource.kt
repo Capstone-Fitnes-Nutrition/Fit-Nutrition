@@ -3,25 +3,24 @@ package sheridan.dheripu.fitnutrition.data
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import sheridan.dheripu.fitnutrition.model.HealthMetrics
+import sheridan.dheripu.fitnutrition.model.health.DevPanelState
 import sheridan.dheripu.fitnutrition.model.health.MockHealthData
+import sheridan.dheripu.fitnutrition.model.health.WatchSource
 import sheridan.dheripu.fitnutrition.repository.MockHealthOverrideStore
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeParseException
+import java.time.temporal.ChronoUnit
 
 /**
- * Stands in for Health Connect so the Health tab, the BR4/BR5 alert rules and the
- * health-driven parts of the recommendation engine can be exercised with no watch. An
- * emulator on Android 14 or later does have Health Connect, but nothing writes steps or sleep
- * to it, so a real read there comes back empty.
- *
- * Always connected and needs no permission. A day the companion control panel has set is
- * served from [overrides]; everything else falls through to the deterministic days in
- * [MockHealthData], so tests stay reproducible while a demo stays steerable.
+ * Fake health source for the emulator and the demo, since nothing writes real data to
+ * Health Connect there. Uses a demo panel override for a day if there is one, otherwise
+ * the generated day as the dev panel's scenario shapes it.
  */
 class MockHealthDataSource(
     private val zone: ZoneId = ZoneId.systemDefault(),
-    private val overrides: MockHealthOverrideStore? = null
+    private val overrides: MockHealthOverrideStore? = null,
+    private val devPanel: () -> DevPanelState = { DevPanelState() }
 ) : HealthDataSource {
 
     override val isConfigured: Boolean = true
@@ -36,21 +35,33 @@ class MockHealthDataSource(
         } catch (_: DateTimeParseException) {
             return Result.failure(IllegalArgumentException("Not an ISO date: $date"))
         }
-        val override = readOverride(date)
-        return Result.success(override ?: MockHealthData.day(parsed))
+        return Result.success(readOverride(date) ?: generated(parsed))
     }
 
     override suspend fun fetchRecentDays(days: Int): List<HealthMetrics> {
         val today = LocalDate.now(zone)
         return (0 until days).map { offset ->
             val date = today.minusDays(offset.toLong())
-            readOverride(date.toString()) ?: MockHealthData.day(date)
+            readOverride(date.toString()) ?: generated(date)
         }
     }
 
-    /** Reason: the override is a file read, so it stays off the caller's thread. */
+    private fun generated(date: LocalDate): HealthMetrics {
+        val daysAgo = ChronoUnit.DAYS.between(date, LocalDate.now(zone)).toInt()
+        return devPanel().scenario.apply(MockHealthData.day(date), daysAgo)
+    }
+
+    // reads a file, so do it on IO
     private suspend fun readOverride(date: String) = overrides?.let { store ->
         withContext(Dispatchers.IO) { store.overrideFor(date) }
+    }
+
+    // An empty day has no source, as with a real watch that sent nothing. Otherwise the
+    // source is labelled as sample data, so the screen never passes it off as a real watch.
+    override suspend fun sourcesFor(date: String): List<WatchSource> {
+        val day = fetchDay(date).getOrNull() ?: return emptyList()
+        val empty = day.steps == 0 && day.heartRate == 0 && day.sleepMinutes == 0
+        return if (empty) emptyList() else listOf(devPanel().watch.sampleSource())
     }
 
     override fun disconnect() = Unit

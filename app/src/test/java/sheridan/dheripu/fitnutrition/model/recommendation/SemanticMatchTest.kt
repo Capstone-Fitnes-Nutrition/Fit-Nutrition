@@ -172,7 +172,7 @@ class SemanticMatchTest {
 
     @Test
     fun `if the model fails on any item the feature is dropped for the whole batch`() {
-        // Reason: an item with no semantic score would count as 0 and lose to the rest.
+        // An item with no semantic score would count as 0 and lose to the rest.
         val vectors = mapOf(
             "goal" to floatArrayOf(1f, 0f),
             "a" to floatArrayOf(1f, 0f),
