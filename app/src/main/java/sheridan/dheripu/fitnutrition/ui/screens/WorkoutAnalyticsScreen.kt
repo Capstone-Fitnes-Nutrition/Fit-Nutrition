@@ -36,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -51,6 +52,8 @@ import com.patrykandpatrick.vico.core.cartesian.axis.VerticalAxis
 import com.patrykandpatrick.vico.core.cartesian.data.CartesianChartModelProducer
 import com.patrykandpatrick.vico.core.cartesian.data.columnSeries
 import sheridan.dheripu.fitnutrition.AuthManager
+import sheridan.dheripu.fitnutrition.data.AiUiState
+import sheridan.dheripu.fitnutrition.data.ExperienceUiState
 import sheridan.dheripu.fitnutrition.data.FitnessViewModel
 import sheridan.dheripu.fitnutrition.data.StepsForecast
 import sheridan.dheripu.fitnutrition.data.StepsStats
@@ -76,7 +79,7 @@ fun WorkoutAnalyticsScreen(
 
     val stepsState = fitnessViewModel.stepsState
     val selectedTab = fitnessViewModel.selectedTab
-    val tabs = listOf("Weekly", "Monthly")
+    val tabs = listOf("Weekly", "Monthly", "AI Analysis")
 
     // Reason: the only load of the workout history was the ViewModel's init, so a workout
     // logged after that — from the recommendation card, which writes straight to Firestore and
@@ -84,6 +87,11 @@ fun WorkoutAnalyticsScreen(
     LaunchedEffect(Unit) {
         fitnessViewModel.loadWorkouts()
         fitnessViewModel.loadSteps()
+    }
+
+    val context = LocalContext.current
+    LaunchedEffect(fitnessViewModel.myWorkouts.value) {
+        fitnessViewModel.predictExperience(context)
     }
 
 
@@ -119,17 +127,28 @@ fun WorkoutAnalyticsScreen(
                 .fillMaxWidth()
                 .padding(16.dp)
         ) {
-            WorkoutSection(
-                stats = fitnessViewModel.workoutStats,
-                trend = fitnessViewModel.trend
-            )
-            StepsSection(
-                state = stepsState,
-                stats = fitnessViewModel.stepsStats,
-                forecast = fitnessViewModel.stepsForecast,
-                isWeekly = selectedTab == 0,
-                onRetry = fitnessViewModel::loadSteps
-            )
+            when (selectedTab) {
+                0,1-> {
+                    WorkoutSection(
+                        stats = fitnessViewModel.workoutStats,
+                        trend = fitnessViewModel.trend
+                    )
+                    StepsSection(
+                        state = stepsState,
+                        stats = fitnessViewModel.stepsStats,
+                        forecast = fitnessViewModel.stepsForecast,
+                        isWeekly = selectedTab == 0,
+                        onRetry = fitnessViewModel::loadSteps
+                    )
+                }
+                2 -> {
+                    ExperienceCard(fitnessViewModel.experienceState)
+                    AiAnalysisCard(
+                        state = fitnessViewModel.aiState,
+                        onAnalyze = fitnessViewModel::analyzeActivity
+                    )
+                }
+            }
         }
     }
 }
@@ -323,5 +342,73 @@ private fun SectionTitle(text: String) {
         fontWeight = FontWeight.SemiBold,
         modifier = Modifier.padding(top = 16.dp, bottom = 8.dp)
     )
+}
+
+
+@Composable
+private fun ExperienceCard(state: ExperienceUiState) {
+    SectionTitle("Experience Level")
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            when (state) {
+                is ExperienceUiState.Idle -> Text("Analysing your workouts...")
+                is ExperienceUiState.Error ->
+                    Text(state.message, color = MaterialTheme.colorScheme.error)
+                is ExperienceUiState.Success -> {
+                    val p = state.prediction
+                    Text(
+                        p.level.label,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text("Confidence: ${(p.confidence * 100).toInt()}%")
+                    Spacer(Modifier.height(8.dp))
+                    Text("Average Workout Days/Week: ${p.workoutDaysPerWeek}")
+                    Text("Average session: ${p.avgSessionMinutes} min")
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        text = "This experience level is predicted using a trained Random Forest model based on your workout activity.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AiAnalysisCard(state: AiUiState, onAnalyze: () -> Unit) {
+    SectionTitle("AI Activity Analysis")
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            when (state) {
+                is AiUiState.Idle -> Text("Find unusual patterns in your step history.")
+                is AiUiState.Loading -> CircularProgressIndicator()
+                is AiUiState.Error -> Text(state.message, color = MaterialTheme.colorScheme.error)
+                is AiUiState.Success -> {
+                    Text(state.analysis.summary)
+                    if (state.analysis.anomalies.isEmpty()) {
+                        Spacer(Modifier.height(8.dp))
+                        Text("No unusual days found.")
+                    }
+                    state.analysis.anomalies.forEach {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "${it.date} · ${it.steps} steps (${it.type})",
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(it.reason, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            OutlinedButton(onClick = onAnalyze, enabled = state !is AiUiState.Loading) {
+                Text(if (state is AiUiState.Success) "Re-run analysis" else "Analyze my activity")
+            }
+        }
+    }
 }
 
