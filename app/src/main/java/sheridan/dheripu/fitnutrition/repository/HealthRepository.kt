@@ -99,6 +99,27 @@ class HealthRepository {
         awaitClose { registration.remove() }
     }
 
+    /** The newest [limit] saved days, newest first, read once. */
+    fun recentDays(
+        limit: Long,
+        onSuccess: (List<HealthMetrics>) -> Unit,
+        onError: (String) -> Unit
+    ) {
+        val userId = auth.currentUser?.uid ?: return onError("User not authenticated")
+        metricsCollection(userId)
+            .orderBy("date", Query.Direction.DESCENDING)
+            .limit(limit)
+            .get()
+            .addOnSuccessListener { snapshot ->
+                onSuccess(
+                    snapshot.documents.mapNotNull { document ->
+                        runCatching { document.toObject(HealthMetrics::class.java) }.getOrNull()
+                    }
+                )
+            }
+            .addOnFailureListener { error -> onError(error.message ?: "Health history unavailable") }
+    }
+
     private fun today(): String = dateFormatter.format(Date())
 
     private val dateFormatter get() = SimpleDateFormat("yyyy-MM-dd", Locale.US)

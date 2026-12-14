@@ -1,5 +1,6 @@
 package sheridan.dheripu.fitnutrition.data
 
+import sheridan.dheripu.fitnutrition.model.health.Readiness
 import sheridan.dheripu.fitnutrition.model.recommendation.MealPick
 import sheridan.dheripu.fitnutrition.model.recommendation.PrescribedExercise
 import sheridan.dheripu.fitnutrition.model.recommendation.ScoredRecommendation
@@ -49,7 +50,9 @@ sealed interface RecommendationUiState {
         override val notice: String? = null,
         val dismissed: List<ScoredRecommendation<PrescribedExercise>> = emptyList(),
         override val undoableId: String? = null,
-        val reserves: List<ScoredRecommendation<PrescribedExercise>> = emptyList()
+        val reserves: List<ScoredRecommendation<PrescribedExercise>> = emptyList(),
+        /** What the watch said about today; null when it was not checked. */
+        val readiness: Readiness? = null
     ) : Suggestions {
         override val dismissedIds: List<String> get() = dismissed.map { it.recommendationId }
         override val hasReserves: Boolean get() = reserves.isNotEmpty()

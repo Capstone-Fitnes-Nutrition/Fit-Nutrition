@@ -6,6 +6,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import sheridan.dheripu.fitnutrition.model.ContextPreparation
 import sheridan.dheripu.fitnutrition.data.ExerciseApiService
 import sheridan.dheripu.fitnutrition.model.Exercise
+import sheridan.dheripu.fitnutrition.model.HealthMetrics
 import sheridan.dheripu.fitnutrition.model.MealRecommendationContext
 import sheridan.dheripu.fitnutrition.model.NutritionLog
 import sheridan.dheripu.fitnutrition.model.Recipe
@@ -32,6 +33,12 @@ interface RecommendationDataSource {
 
     /** Today's synced activity level, or null if nothing synced today. */
     suspend fun latestActivityLevel(): String?
+
+    /**
+     * Today and the days before it, for the readiness rule (sleep and resting heart rate).
+     * Empty when nothing is known.
+     */
+    suspend fun recentHealthDays(): List<HealthMetrics> = emptyList()
     suspend fun recentFeedback(userId: String): List<RecommendationFeedback>
     suspend fun recordFeedback(userId: String, events: List<RecommendationFeedback>)
     suspend fun logMeal(userId: String, log: NutritionLog)
@@ -88,6 +95,15 @@ class FirebaseRecommendationDataSource(
         return metrics.activityLevel.takeIf { metrics.steps > 0 && it != "UNKNOWN" }
     }
 
+    override suspend fun recentHealthDays(): List<HealthMetrics> {
+        // Reason: the Health tab's week wins when it has one, so a dev-panel scenario or the
+        // sample week shows up here without writing anything to Firestore.
+        RecentHealthStore.days.takeIf { it.isNotEmpty() }?.let { return it }
+        return withTimeoutOrNull(HEALTH_TIMEOUT_MILLIS) {
+            callback { done, fail -> healthRepository.recentDays(HEALTH_DAYS, done, fail) }
+        }.orEmpty()
+    }
+
     override suspend fun recentFeedback(userId: String): List<RecommendationFeedback> =
         callback { done, fail -> feedbackRepository.loadRecent(userId, FEEDBACK_LIMIT, done, fail) }
 
@@ -118,6 +134,9 @@ class FirebaseRecommendationDataSource(
     companion object {
         private const val FEEDBACK_LIMIT = 300L
         private const val HEALTH_TIMEOUT_MILLIS = 3_000L
+
+        // today plus the 7-day resting HR baseline
+        private const val HEALTH_DAYS = 8L
         private const val EXERCISE_PAGES = 4
     }
 }

@@ -28,6 +28,7 @@ import sheridan.dheripu.fitnutrition.model.health.HealthAlertEvaluator
 import sheridan.dheripu.fitnutrition.model.health.HealthWeek
 import sheridan.dheripu.fitnutrition.model.health.WatchSource
 import sheridan.dheripu.fitnutrition.repository.HealthRepository
+import sheridan.dheripu.fitnutrition.repository.RecentHealthStore
 import sheridan.dheripu.fitnutrition.repository.MockHealthOverrideStore
 import java.time.LocalDate
 import java.time.ZoneId
@@ -117,6 +118,7 @@ class HealthViewModel(application: Application) : AndroidViewModel(application) 
     val isHealthSourceConfigured: Boolean get() = source.isConfigured
 
     init {
+        viewModelScope.launch { _weeklyMetrics.collect { RecentHealthStore.publish(it) } }
         observeWeeklyHistory()
         checkAuthentication()
     }

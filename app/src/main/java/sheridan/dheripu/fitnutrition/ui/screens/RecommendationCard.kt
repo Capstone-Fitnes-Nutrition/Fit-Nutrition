@@ -33,6 +33,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import sheridan.dheripu.fitnutrition.model.health.Readiness
+import sheridan.dheripu.fitnutrition.model.health.ReadinessText
 import sheridan.dheripu.fitnutrition.data.RecommendationUiState
 import sheridan.dheripu.fitnutrition.model.Exercise
 import sheridan.dheripu.fitnutrition.model.recommendation.MealPick
@@ -174,7 +176,8 @@ private fun RecommendationBody(
             onDismiss = onDismiss,
             onRestore = onRestore,
             onDismissUndo = onDismissUndo,
-            onSwipe = onSwipe
+            onSwipe = onSwipe,
+            readiness = state.readiness
         )
     }
 }
@@ -211,13 +214,15 @@ private fun SuggestionList(
     onRestore: (String) -> Unit,
     onDismissUndo: () -> Unit,
     onOpen: ((String) -> Unit)?,
-    onSwipe: ((String, SwipeDirection) -> Unit)?
+    onSwipe: ((String, SwipeDirection) -> Unit)?,
+    readiness: Readiness? = null
 ) {
     val hint = rememberSwipeHintState()
     Column(
         modifier = Modifier.padding(top = 4.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        readiness?.let { ReadinessLine(it) }
         if (note != null || notice != null) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 notice?.let {
@@ -450,4 +455,31 @@ private fun RecommendationCardPreview() {
         onDismiss = {},
         modifier = Modifier.padding(16.dp)
     )
+}
+
+/** What the watch said about today, above the workout suggestions. */
+@Composable
+private fun ReadinessLine(readiness: Readiness, modifier: Modifier = Modifier) {
+    val easing = readiness.eases
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.small,
+        color = if (easing) {
+            MaterialTheme.colorScheme.tertiaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant
+        }
+    ) {
+        Text(
+            ReadinessText.line(readiness),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = if (easing) FontWeight.Medium else FontWeight.Normal,
+            color = if (easing) {
+                MaterialTheme.colorScheme.onTertiaryContainer
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            }
+        )
+    }
 }

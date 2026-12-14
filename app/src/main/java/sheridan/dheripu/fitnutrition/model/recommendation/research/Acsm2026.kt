@@ -29,6 +29,19 @@ data class Prescription(
 object Acsm2026 {
     const val TARGET_RIR = 2
 
+    /** Easy end of the 2 to 3 reps in reserve range, for a lighter day. */
+    const val EASY_RIR = 3
+
+    /** Low end of strength's 2 to 3 sets. */
+    const val STRENGTH_MIN_SETS = 2
+
+    /** Low end of hypertrophy's 8 to 12 reps. */
+    const val HYPERTROPHY_MIN_REPS = 8
+
+    /** Power's usual and lowest share of 1RM (range 30 to 70%). */
+    const val POWER_FRACTION = 0.50
+    const val POWER_MIN_FRACTION = 0.30
+
     fun goalOf(fitnessGoal: String?): TrainingGoal {
         val g = fitnessGoal.orEmpty().lowercase()
         return when {
@@ -52,7 +65,7 @@ object Acsm2026 {
         // sets, reps, %1RM
         TrainingGoal.STRENGTH -> if (compound) Triple(3, 5, 0.80) else Triple(2, 8, 0.70)
         TrainingGoal.HYPERTROPHY -> Triple(3, 10, 0.70)
-        TrainingGoal.POWER -> Triple(3, 5, 0.50)
+        TrainingGoal.POWER -> Triple(3, 5, POWER_FRACTION)
         TrainingGoal.GENERAL -> Triple(2, 12, 0.65)
     }
 

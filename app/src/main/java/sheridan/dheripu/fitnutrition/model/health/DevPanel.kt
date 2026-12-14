@@ -40,7 +40,10 @@ enum class HealthScenario(val title: String) {
     HIGH_RESTING_HR("High resting HR (BR5)"),
     SHORT_NIGHTS("3 short nights (BR4)"),
     VERY_ACTIVE_DAY("Very active day"),
-    EMPTY_DAY("Empty day");
+    EMPTY_DAY("Empty day"),
+    BAD_NIGHT("Bad night (lighter workout)"),
+    RESTING_HR_ABOVE_USUAL("Resting HR above usual (lighter workout)"),
+    BAD_NIGHT_AND_HIGH_RESTING_HR("Bad night + high resting HR (rest day)");
 
     /** [day] as this scenario has it, [daysAgo] days before today. */
     fun apply(day: HealthMetrics, daysAgo: Int): HealthMetrics = when (this) {
@@ -64,6 +67,19 @@ enum class HealthScenario(val title: String) {
             }
         }
         EMPTY_DAY -> if (daysAgo == 0) HealthMetrics(date = day.date) else calm(day)
+        BAD_NIGHT -> steady(day, daysAgo).let {
+            if (daysAgo == 0) it.copy(sleepMinutes = BAD_NIGHT_MINUTES) else it
+        }
+        RESTING_HR_ABOVE_USUAL -> steady(day, daysAgo).let {
+            if (daysAgo == 0) it.copy(heartRate = RAISED_RESTING_HR) else it
+        }
+        BAD_NIGHT_AND_HIGH_RESTING_HR -> steady(day, daysAgo).let {
+            if (daysAgo == 0) {
+                it.copy(sleepMinutes = BAD_NIGHT_MINUTES, heartRate = RAISED_RESTING_HR)
+            } else {
+                it
+            }
+        }
     }
 
     /** Seven days ending [today], newest first, the same shape a Health Connect read gives. */
@@ -75,6 +91,20 @@ enum class HealthScenario(val title: String) {
         const val WEEK_DAYS = 7
         const val GOOD_NIGHT_MINUTES = 430
         val SHORT_NIGHT_MINUTES = listOf(305, 290, 320)
+
+        // Demo values for the readiness rule. The week around them is steady (7.5 h nights,
+        // resting HR 58 to 62, usual 60) so only the one change shows. 5.6 h is under the 7 h
+        // line; 76 bpm is far over the user's usual but under 100, so the personal baseline
+        // flags it while the fixed BR5 alert does not.
+        const val BAD_NIGHT_MINUTES = 336
+        const val RAISED_RESTING_HR = 76
+        const val STEADY_SLEEP_MINUTES = 450
+        val STEADY_RESTING_HR = listOf(60, 58, 62)
+
+        fun steady(day: HealthMetrics, daysAgo: Int): HealthMetrics = day.copy(
+            sleepMinutes = STEADY_SLEEP_MINUTES,
+            heartRate = STEADY_RESTING_HR[daysAgo % STEADY_RESTING_HR.size]
+        )
 
         // the generated week has an odd poor night; scenarios start from a week with none
         fun calm(day: HealthMetrics): HealthMetrics =

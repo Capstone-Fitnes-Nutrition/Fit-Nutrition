@@ -15,6 +15,7 @@ import org.junit.Before
 import org.junit.Test
 import sheridan.dheripu.fitnutrition.model.ContextPreparation
 import sheridan.dheripu.fitnutrition.model.Exercise
+import sheridan.dheripu.fitnutrition.model.HealthMetrics
 import sheridan.dheripu.fitnutrition.model.MealRecommendationContext
 import sheridan.dheripu.fitnutrition.model.Nutrient
 import sheridan.dheripu.fitnutrition.model.Nutrition
@@ -26,7 +27,12 @@ import sheridan.dheripu.fitnutrition.model.WorkoutItem
 import sheridan.dheripu.fitnutrition.model.WorkoutRecommendationContext
 import sheridan.dheripu.fitnutrition.model.recommendation.FeedbackAction
 import sheridan.dheripu.fitnutrition.model.recommendation.RecommendationFeedback
+import sheridan.dheripu.fitnutrition.model.health.Readiness
+import sheridan.dheripu.fitnutrition.model.health.ReadinessText
 import sheridan.dheripu.fitnutrition.repository.RecommendationDataSource
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class RecommendationViewModelTest {
@@ -288,6 +294,38 @@ class RecommendationViewModelTest {
         assertTrue(source.recorded.any { it.action == FeedbackAction.COMPLETED })
     }
 
+    private fun todayOfNow(): LocalDate =
+        Instant.ofEpochMilli(NOW).atZone(ZoneId.systemDefault()).toLocalDate()
+
+    @Test
+    fun aShortNightEasesTheWorkoutAndSaysWhyOnTheCard() = runTest(dispatcher) {
+        val today = todayOfNow()
+        source.healthDays = listOf(HealthMetrics(date = today.toString(), sleepMinutes = 336))
+        val viewModel = viewModel()
+
+        viewModel.loadWorkout()
+        advanceUntilIdle()
+
+        val state = viewModel.state.value as RecommendationUiState.Workout
+        assertTrue(state.readiness is Readiness.Lighter)
+        assertEquals("Lighter today: 5.6 h sleep", ReadinessText.line(state.readiness!!))
+        assertTrue(state.items.isNotEmpty())
+        assertTrue(state.items.all { it.item.exercise.bodyPart == "cardio" || it.item.targetRir == 3 })
+    }
+
+    @Test
+    fun withoutWatchDataTheWorkoutIsUnchangedAndTheCardSaysSo() = runTest(dispatcher) {
+        val viewModel = viewModel()
+
+        viewModel.loadWorkout()
+        advanceUntilIdle()
+
+        val state = viewModel.state.value as RecommendationUiState.Workout
+        assertEquals(Readiness.NoData, state.readiness)
+        assertEquals("No watch data today", ReadinessText.line(Readiness.NoData))
+        assertFalse(state.items.any { it.item.targetRir == 3 })
+    }
+
     private class FakeDataSource : RecommendationDataSource {
         var mealContext: ContextPreparation<RecommendationRequest<MealRecommendationContext>> =
             ContextPreparation.Ready(
@@ -358,6 +396,10 @@ class RecommendationViewModelTest {
         }
 
         override suspend fun latestActivityLevel(): String? = activityLevel
+
+        var healthDays: List<HealthMetrics> = emptyList()
+
+        override suspend fun recentHealthDays(): List<HealthMetrics> = healthDays
 
         override suspend fun recentFeedback(userId: String): List<RecommendationFeedback> {
             feedbackError?.let { throw it }

@@ -39,7 +39,12 @@ import sheridan.dheripu.fitnutrition.model.recommendation.WorkoutTargetPlanner
 import sheridan.dheripu.fitnutrition.repository.FirebaseRecommendationDataSource
 import sheridan.dheripu.fitnutrition.repository.RecommendationDataException
 import sheridan.dheripu.fitnutrition.repository.RecommendationDataSource
+import java.time.Instant
 import java.time.ZoneId
+import sheridan.dheripu.fitnutrition.model.health.Readiness
+import sheridan.dheripu.fitnutrition.model.health.ReadinessRule
+import sheridan.dheripu.fitnutrition.model.recommendation.ReadinessAdjustment
+import sheridan.dheripu.fitnutrition.model.recommendation.research.Acsm2026
 
 /**
  * Loads the context and candidates, ranks them with the engines, and logs what was shown
@@ -122,10 +127,15 @@ class RecommendationViewModel(
                     exercisesFor(WorkoutTargetPlanner.bodyPartsFor(context))
                 )
                 val preferences = preferencesFor(userId)
-                val response = withContext(rankingDispatcher) {
+                val ranked = withContext(rankingDispatcher) {
                     (researchWorkoutEngine() ?: workoutEngine)
                         .recommend(context, candidates, preferences, clock())
                 }
+                val readiness = readinessToday()
+                val goal = Acsm2026.goalOf(context.fitnessGoal)
+                val response = ranked.copy(
+                    recommendations = ReadinessAdjustment.apply(readiness, goal, ranked.recommendations)
+                )
                 recordShown(userId, RecommendationType.WORKOUT, response.recommendations)
                 val syncedNote = level.takeIf { raisedBySync }
                     ?.let { "Using today's synced activity level ($it), above your profile's." }
@@ -134,10 +144,18 @@ class RecommendationViewModel(
                     note = noteOf(context.historyNote, syncedNote, response),
                     dismissed = (previous as? RecommendationUiState.Workout)?.dismissed
                         .orEmpty(),
-                    reserves = response.reserves
+                    reserves = ReadinessAdjustment.apply(readiness, goal, response.reserves),
+                    readiness = readiness
                 )
             }
         }
+    }
+
+    /** Sleep and resting heart rate from the watch, judged by the readiness rule. */
+    private suspend fun readinessToday(): Readiness {
+        val days = attempt { dataSource.recentHealthDays() }.orEmpty()
+        val today = Instant.ofEpochMilli(clock()).atZone(ZoneId.systemDefault()).toLocalDate()
+        return ReadinessRule.evaluate(today.toString(), days)
     }
 
     /** Logs the meal or exercise and saves it as positive feedback. */
