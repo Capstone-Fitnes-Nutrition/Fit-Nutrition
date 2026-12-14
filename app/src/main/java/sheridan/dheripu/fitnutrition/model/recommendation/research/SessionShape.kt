@@ -13,7 +13,7 @@ package sheridan.dheripu.fitnutrition.model.recommendation.research
  *   routines train one to three muscle groups per workout. 3 is **learned** from the 68 Liftosaur
  *   coach programs: the median distinct body parts per program day (535 days with 2+ exercises,
  *   p25–p75 2–3; ml/results/coach_session_shape.json), by the pre-set rule in
- *   rules_preregistration.md §6. The 66 tuning lifters' median is 3 too (p25–p75 2–3).
+ *   rules_preregistration.md §6. The 66 tuning lifters' median is 2 (p25–p75 2–3).
  * - Push/pull: this week's push sets (chest, shoulders) stay within [PUSH_PULL_RATIO] × pull
  *   sets (back) plus [SLACK_SETS], and the other way round. 3.293 is the coach programs' pooled
  *   push:pull **set** ratio (2,944 vs 894 sets, same file), again by the §6 rule. Caveat: one

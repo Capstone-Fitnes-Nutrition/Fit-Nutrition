@@ -23,10 +23,9 @@ Learned numbers: 2 muscle groups per session (median of the tuning lifters, insi
 - Per rule: R2 alone costs nothing (+.001, CI −.003 to .004) and raises twice-a-week coverage
   (+.009, CI .002 to .019). R1 costs .079 and R4 .140 of top-10.
 
-**Deviation from the pre-set plan.** The plan said the rules ship either way. Given these
-results we shipped R2 (and the existing 48 h rule) and built R1 and R4 but left them **off**
-(`SessionShape.ENFORCED = false`, with tests for both settings). This is a decision for Florian;
-switching them on is one line.
+**What shipped (updated 14 Dec).** First R1 and R4 were left off. Florian then decided to
+ship them **on by default**, even though they failed P1 and P2, with a "Strict split rules"
+switch on the Profile screen so a user can turn them off. The switch is stored on the phone.
 
 ## Healthier swap (`meal_swap_eval.json`, shipped 25,000-recipe catalogue)
 
@@ -39,3 +38,51 @@ Not run: held-out HR@10 for main vs swap (HUMMUS reviews are not on this Mac).
 
 All tested λ pass the one-standard-error rule on validation; 0.5 is kept (largest λ with a test
 result). Applied post hoc, so this is a check, not a pre-set choice.
+
+---
+
+# Outcome of the addendum rules (14 Dec 2026, after the runs)
+
+Pre-set rules: `rules_preregistration.md` §4–§6 (commit 3ed1a04, written before these runs).
+Raw data in `ml/data/` (gitignored): HUMMUS `pp_recipes` / `pp_reviews`, Liftosaur
+`programs/builtin`.
+
+## §6 Coach programs (`coach_session_shape.json`)
+
+68 program files parsed, 667 program days, 535 with 2+ exercises.
+- Muscle groups per day: **median 3** (p25–p75 2–3, mean 2.62). The tuning lifters' median is
+  2 (p25–p75 2–3). By the rule, `GROUP_CAP` changes from 2 to **3**.
+- Push:pull: **3.293** pooled over sets (2,944 vs 894), 2.394 over exercise slots, median program
+  1.615 (63 programs with both). By the rule, `PUSH_PULL_RATIO` changes from 1.977 to **3.293**.
+  The pooled number leans on one powerlifting program (Sheiko: 762 push vs 8 pull sets).
+- Deviation: body parts come from the same exercise-name rules as the lifter evaluation (plus
+  Liftosaur spelling fixes such as "Pull Up" → "pull-up"), not from the ExerciseDB mapping in
+  `train_workouts.py`, because the ExerciseDB file is not on this Mac. This keeps coach and
+  lifter counts comparable.
+
+Re-run of the rules with the coach values (`workout_rules_eval_coach.json`, same 67 test
+lifters, 717 weeks):
+
+| On top of the current engine | Top-10 | Groups trained 2×/week | Push/pull imbalance |
+|---|---|---|---|
+| Current engine | .632 | .385 | .845 |
+| All rules, coach values (shipped) | .488 | .343 | 1.312 |
+| All rules, earlier values (cap 2, ratio 1.977) | .407 | .307 | .752 |
+| All rules, median program ratio 1.615 | .459 | .343 | .765 |
+
+- P1: **fail** (−.144, CI −.209 to −.096). P2: **fail** (twice-a-week −.042, CI −.073 to −.018;
+  push/pull imbalance +.467, CI .321 to .616).
+- The imbalance measure counts distance from 1:1, so a rule that aims for the coaches' 3.3:1
+  scores worse on it by design. Said plainly: with the coach values the rules cost less
+  accuracy than before, but they do not make the week more balanced on our measures.
+
+## §4 Main vs swap on held-out users (`meal_swap_heldout.json`)
+
+19,773 test users, 60,179-recipe catalogue. The main list reproduces the shipped result
+(HR@10 .0221, FSA 8.20).
+- Swap list (each pick replaced by its swap where one exists; 65% of slots change):
+  HR@10 **.0069**, FSA **5.89**. Difference −.0152 (CI −.0171 to −.0133), a 69% drop.
+- The user's real next pick was one of the swaps for 0.45% of users.
+- Claim rule (drop ≤ 25%): **fail.** We may not say "the swap costs little like". What we can
+  say: the swap is much healthier (FSA 8.20 → 5.89) and much less likely to be the recipe the
+  user picks, which is why it is offered as an option next to the main pick and never replaces it.

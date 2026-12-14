@@ -61,8 +61,12 @@ What the engine adds is variety and healthier picks.
 | Mean FSA points, pick → swap | 8.69 → 5.56 | `popular["5"].mean_fsa_pick/swap` |
 | Median change per 100 g: sat fat / sugar / salt | −78% / −44% / −65% | `popular["5"].median_change_per_100g` |
 
-A held-out HR@10 for "main vs swap" was not run: it needs the HUMMUS reviews, which are not
-stored with the repository.
+| Held-out users: HR@10 main list vs every pick swapped | .0221 vs .0069 (−.0152, CI −.0171 to −.0133) | `meal_swap_heldout.json` |
+| Held-out users: mean FSA points, main vs swapped | 8.20 vs 5.89 | `meal_swap_heldout.json` |
+
+The swap is far healthier but far less likely to be what the user picks (a 69% HR@10 drop,
+which fails the pre-set "little like cost" rule). That is why it is an option shown next to
+the main pick, never a replacement.
 
 ### Workouts: real lifters (133 lifters, 22,179 next-exercise picks, 118 exercises)
 
@@ -76,11 +80,12 @@ stored with the repository.
 | Exercises covered by the top 10: refit vs repeat recent | 92% vs 82% | `A_by_lifter.*.coverage_top10` |
 | Blend weights (pairing, goal popularity, done before) | .80, .11, .89 | `workout_engine_eval.json` → `final_refit` |
 | Data audit | 395 files, 175 accounts, 133 lifters kept | `workout_engine_eval.json` → `audit` |
-| Coach programs | 66 programs, 330 days, 227 exercises | `workout_results.json` |
+| Coach programs | 66 programs, 330 days, 227 exercises (68 program files parsed for the session-shape count) | `workout_results.json`, `coach_session_shape.json` |
 | Coach-only blend, next exercise in top 10 (leave programs out) | .478 vs popularity .383 | `workout_results.json` |
 | Training-need re-rank: push/pull imbalance | 1.148 → 0.845, for −.049 of top 10 | `workout_need_eval.json` |
 | Twice-a-week rule: top-10 cost / groups trained twice a week | +.001 / .385 → .394 | `workout_rules_eval.json` → `paired["R2 twice a week only minus current"]` |
-| 2-groups cap + push/pull gate (built, off): top-10 cost | −.225 | `workout_rules_eval.json` → `paired["all rules minus current"]` |
+| Strict split rules (on by default, Profile switch): top-10 cost | −.144 (CI −.209 to −.096), .632 → .488 | `workout_rules_eval_coach.json` → `paired["all rules minus current"]` |
+| Coach programs: muscle groups per day / push:pull sets | median 3 / 3.293 (median program 1.615) | `coach_session_shape.json` |
 
 ### On-phone learner
 

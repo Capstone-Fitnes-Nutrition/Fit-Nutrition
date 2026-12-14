@@ -13,16 +13,16 @@
   ]
  },
  "learned": {
-  "groups_per_session_median_tuning_lifters": 3,
+  "groups_per_session_median_tuning_lifters": 2,
   "groups_per_session_p25_p75": [
    2.0,
    3.0
   ],
   "sessions_counted": 3522,
   "ratamess_2009_range_1_to_3": true,
+  "coach_model_goal_popularity_ratio": 1.977,
   "coach_push_slots": 423.0,
   "coach_pull_slots": 214.0,
-  "coach_push_pull_ratio": 3.293,
   "lifters_push_sets": 37294,
   "lifters_pull_sets": 18378,
   "lifters_push_pull_ratio": 2.029,
