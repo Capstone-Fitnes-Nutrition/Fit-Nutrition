@@ -1,0 +1,78 @@
+{
+ "source": "meal_results.json results[\"val/health trade-off\"] (8,000 validation users)",
+ "rule": "one-standard-error rule (Hastie, Tibshirani & Friedman 2009, ESL \u00a77.10): allowed lambda = validation HR@10 within 1 SE of the best; applied post hoc, the curve already existed",
+ "best_val_HR10": 0.0254,
+ "n": 8000,
+ "one_SE": 0.00176,
+ "rows": [
+  {
+   "lam": 0.0,
+   "val_HR10": 0.0254,
+   "val_FSA": 8.59,
+   "drop": 0.0,
+   "within_1SE": true
+  },
+  {
+   "lam": 0.15,
+   "val_HR10": 0.0251,
+   "val_FSA": 8.46,
+   "drop": 0.0003,
+   "within_1SE": true
+  },
+  {
+   "lam": 0.3,
+   "val_HR10": 0.0249,
+   "val_FSA": 8.33,
+   "drop": 0.0005,
+   "within_1SE": true
+  },
+  {
+   "lam": 0.5,
+   "val_HR10": 0.0249,
+   "val_FSA": 8.12,
+   "drop": 0.0005,
+   "within_1SE": true
+  },
+  {
+   "lam": 1.0,
+   "val_HR10": 0.024,
+   "val_FSA": 7.66,
+   "drop": 0.0014,
+   "within_1SE": true
+  }
+ ],
+ "allowed": [
+  0.0,
+  0.15,
+  0.3,
+  0.5,
+  1.0
+ ],
+ "largest_allowed": 1.0,
+ "shipped": 0.5,
+ "shipped_allowed": true,
+ "decision": "keep 0.5: it passes the rule and is the largest lambda with a held-out test result (test HR@10 .0221, FSA 8.20). 1.0 also passes on validation (FSA 7.66) but has no test run; the HUMMUS reviews needed to run it are not on this Mac.",
+ "test_rows": {
+  "test/learned blend": {
+   "n": 19773,
+   "HR10": 0.0222,
+   "NDCG10": 0.0123,
+   "coverage": 13961,
+   "mean_FSA_top10": 8.64
+  },
+  "test/learned blend + health 0.15": {
+   "n": 19773,
+   "HR10": 0.022,
+   "NDCG10": 0.0122,
+   "coverage": 14048,
+   "mean_FSA_top10": 8.51
+  },
+  "test/learned blend + health 0.5": {
+   "n": 19773,
+   "HR10": 0.0221,
+   "NDCG10": 0.012,
+   "coverage": 14120,
+   "mean_FSA_top10": 8.2
+  }
+ }
+}

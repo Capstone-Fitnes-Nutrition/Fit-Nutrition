@@ -12,10 +12,18 @@ import sheridan.dheripu.fitnutrition.model.recommendation.RecommendationType
  * That keeps the learner consistent across devices with nothing extra to store.
  */
 object LearnerReplay {
+    /**
+     * Reward for a like or right swipe. Completed = 1 and skipped = 0 follow HeartSteps'
+     * did/didn't reward (Liao et al. 2020). 0.7 for a like is a **design choice**: the real logs
+     * hold only completions, so it cannot be estimated. LearnerRewardSensitivityTest shows the
+     * picks are the same at 0.5, 0.7 and 0.9.
+     */
+    const val LIKED_REWARD = 0.7
+
     /** Reward per reaction (HeartSteps-style bandit reward). */
-    fun rewardOf(action: FeedbackAction): Double? = when (action) {
+    fun rewardOf(action: FeedbackAction, likedReward: Double = LIKED_REWARD): Double? = when (action) {
         FeedbackAction.COMPLETED -> 1.0
-        FeedbackAction.ACCEPTED -> 0.7
+        FeedbackAction.ACCEPTED -> likedReward
         FeedbackAction.DISMISSED -> 0.0
         FeedbackAction.SHOWN, FeedbackAction.RESTORED -> null
     }
@@ -24,7 +32,8 @@ object LearnerReplay {
         prior: BayesianLinearLearner,
         featureKeys: List<String>,
         type: RecommendationType,
-        events: List<RecommendationFeedback>
+        events: List<RecommendationFeedback>,
+        likedReward: Double = LIKED_REWARD
     ): BayesianLinearLearner {
         val learner = prior.copy()
         val restoredAfter = events.filter { it.action == FeedbackAction.RESTORED }
@@ -34,7 +43,7 @@ object LearnerReplay {
             .filter { it.type == type }
             .sortedBy { it.createdAt }
             .forEach { event ->
-                val reward = rewardOf(event.action) ?: return@forEach
+                val reward = rewardOf(event.action, likedReward) ?: return@forEach
                 // A dismissal the user took back says nothing about the item.
                 if (event.action == FeedbackAction.DISMISSED &&
                     (restoredAfter[event.itemId] ?: Long.MIN_VALUE) >= event.createdAt
