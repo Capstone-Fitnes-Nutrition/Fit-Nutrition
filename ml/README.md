@@ -94,8 +94,13 @@ the main pick, never a replacement.
 | Old app settings (weak prior, exploration on), first 5 sessions | .417 | `workout_engine_eval.json` → `learner_with_refit_prior.learner_app_settings["1-5"]` |
 | Tuned settings (strong prior, no exploration) vs fixed weights, first 5 sessions | .645 vs .640 | `learner_with_refit_prior.learner_tuned` / `fixed_weights` |
 
+| Meals, held-out users: tuned prior (10,000) vs trained model alone, HR@10 | .0216 vs .0221 (CI −.0012 to .0003) | `meal_learner_tuning.json` → `test` |
+| Meals, earlier weak prior (25), HR@10 | .0103 | `meal_learner_tuning.json` → `test["shipped (c=25, explore=0)"]` |
+
 The learner starts from the trained model and learns slowly from the user's likes and skips.
-Exploration is off in both engines because the replay showed it made picks worse.
+Exploration is off in both engines because replays on real lifters and on HUMMUS users showed
+it made picks worse. On HUMMUS, a weak prior halved the hit rate, so the meal prior is now as
+firm as the workout one.
 
 Pre-set pass rules and how they came out: `rules_preregistration.md`, `rules_outcome.md`.
 Where every weight and threshold comes from: `weights_provenance.md`.

@@ -61,7 +61,9 @@ class MealEngineV2(
             model.weight("health") * PRIOR_SCALE,
             WorkoutEngineV2.BIAS_PRIOR
         ),
-        priorPrecision = doubleArrayOf(25.0, 4.0, 25.0, 25.0, 0.01)
+        priorPrecision = doubleArrayOf(
+            PRIOR_PRECISION, PRIOR_PRECISION * 4 / 25, PRIOR_PRECISION, PRIOR_PRECISION, 0.01
+        )
     )
 
     /** The user's flavour profile, from what they liked, turned down and said in the quiz. */
@@ -253,10 +255,19 @@ class MealEngineV2(
         const val PRIOR_SCALE = 0.15
 
         /**
-         * No Thompson-sampling exploration, as in the workout engine: replaying real lifters'
-         * logs showed exploration lowered top-10 hits (.640 → .417, workout_engine_eval.json).
-         * No meal-side replay exists (the HUMMUS reviews are not on this machine), so this is
-         * a design choice for consistency, not a measured result.
+         * How firmly the learner holds the trained weights. Tuned on 4,000 HUMMUS validation
+         * users by a pre-set rule (ml/results/rules_preregistration.md §5): the largest of
+         * 1 … 10,000 within one standard error of the best. 10,000 won outright; the earlier 25
+         * halved held-out HR@10 (.0103 vs .0221). On test, 10,000 ties the trained model alone
+         * (.0216 vs .0221). ml/results/meal_learner_tuning.json.
+         */
+        const val PRIOR_PRECISION = 10_000.0
+
+        /**
+         * No Thompson-sampling exploration. Tuned on HUMMUS validation users by the same pre-set
+         * rule: exploration 0.1 and 0.3 did not beat 0 (NDCG@10 .01444 / .01438 vs .01459,
+         * ml/results/meal_learner_tuning.json), as in the workout replay (.640 → .417,
+         * workout_engine_eval.json).
          */
         const val EXPLORE_SCALE = 0.0
         private const val CALORIE_HEADROOM = 2

@@ -86,3 +86,15 @@ lifters, 717 weeks):
 - Claim rule (drop ≤ 25%): **fail.** We may not say "the swap costs little like". What we can
   say: the swap is much healthier (FSA 8.20 → 5.89) and much less likely to be the recipe the
   user picks, which is why it is offered as an option next to the main pick and never replaces it.
+
+## §5 Meal learner prior and exploration (`meal_learner_tuning.json`)
+
+Validation (4,000 users, NDCG@10, exploration 0): c = 1 .0075, 5 .0081, 25 .0088, 125 .0102,
+625 .0115, **10,000 .0146** (SE .0016). The trained model alone: .0148. The firmest prior is the
+best outright, so the rule picks **c = 10,000**. Exploration 0.1 / 0.3 at c = 10,000: .01444 /
+.01438, not better than 0, so exploration stays **0**.
+
+Test, once (19,773 users): c = 10,000 HR@10 .0216 vs trained model alone .0221 (−.0005, CI
+−.0012 to .0003, a tie). The earlier shipped c = 25 gave .0103, half as good. `MealEngineV2`
+now uses 10,000. Plainly: on Food.com data, nudging the weights per user from their own ratings
+did not help; the learner is kept so in-app likes and skips can move it slowly.
