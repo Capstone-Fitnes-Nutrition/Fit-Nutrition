@@ -38,15 +38,21 @@ sealed interface Readiness {
  * - Short sleep is under 7 h. Adults should sleep 7 or more hours a night on a regular basis
  *   (Watson et al. 2015, AASM/SRS consensus, Sleep 38(6):843-844, doi 10.5665/sleep.4716).
  * - Resting heart rate counts as raised only against the user's own baseline, not a fixed
- *   number. Buchheit (2014, Front Physiol 5:73, doi 10.3389/fphys.2014.00073, section
- *   "Determining the smallest worthwhile change") recommends the individual's own day-to-day
- *   variation as the reference, with the smallest worthwhile change set at 0.5 or 1 x that
- *   variation; we take the stricter 1 x SD (Plews et al. 2012, cited there). Table 1 of the
- *   same paper gives about 2% as the smallest worthwhile change in resting HR, so a rise must
- *   also be over 2% of the baseline. That stops a flat week (SD near 0) flagging a 1 bpm rise.
- * - The baseline needs at least 3 days in the 7 before today. Buchheit (2014) cites Plews
- *   et al. (2014b): at least 3 to 4 recordings a week are needed to follow resting HR(V)
- *   trends. We use the lower bound, 3; RestingHrBaselineSensitivityTest checks 3 against 4.
+ *   number. The baseline is the user's 7-day rolling mean (Plews et al. 2013, IJSPP
+ *   8(6):688-691, doi 10.1123/ijspp.8.6.688). Buchheit (2014, Front Physiol 5:73, doi
+ *   10.3389/fphys.2014.00073, p.13) sets the smallest worthwhile change at 0.5 or 1 x the
+ *   individual's own CV and calls the individual CV "intuitively a better choice". We take
+ *   1 x CV (the stricter of the two published options; 1 x CV of the mean equals 1 x SD).
+ *   RestingHrSwcSensitivityTest compares it with 0.5 x CV.
+ * - With fewer than 7 days of baseline the user's own CV is not yet reliable, so the
+ *   typical day-to-day CV of resting HR from Buchheit's table, about 10%, is used instead.
+ * - A rise must also be over about 2%, the smallest worthwhile change for resting HR in the
+ *   same table. That stops a flat week (SD near 0) flagging a 1 bpm rise.
+ * - At least 3 baseline days are needed at all: Buchheit (2014) cites Plews et al. (2014b),
+ *   3 to 4 recordings a week. We use 3; RestingHrBaselineSensitivityTest checks 3 against 4.
+ *
+ * Limit, stated by Buchheit himself: there is no evidence yet that a change larger than any
+ * fraction of the CV matters in practice. The rule only eases a session; it never adds load.
  *
  * The record for a date holds the sleep that ended that morning and that day's resting HR,
  * as Health Connect's daily aggregate reports them.
@@ -55,16 +61,22 @@ object ReadinessRule {
     /** Watson et al. 2015: 7 h or more. */
     const val MIN_SLEEP_MINUTES = 7 * 60
 
-    /** Buchheit 2014 / Plews et al. 2012: smallest worthwhile change = 1 x the user's SD. */
-    const val SWC_SD_MULTIPLIER = 1.0
+    /** Buchheit 2014 p.13: smallest worthwhile change = 0.5 or 1 x the user's own CV; 1 used. */
+    const val SWC_CV_MULTIPLIER = 1.0
 
-    /** Buchheit 2014, Table 1: smallest worthwhile change in resting HR is about 2%. */
+    /** Buchheit 2014 table: typical day-to-day CV of resting HR, about 10%. */
+    const val TYPICAL_RESTING_HR_CV = 0.10
+
+    /** Plews et al. 2013: a 7-day rolling baseline; below this the typical CV is used. */
+    const val FULL_BASELINE_DAYS = 7
+
+    /** Buchheit 2014 table: smallest worthwhile change in resting HR is about 2%. */
     const val SWC_MIN_FRACTION = 0.02
 
     /** Buchheit 2014 citing Plews et al. 2014b: at least 3 to 4 recordings a week. */
     const val DEFAULT_MIN_BASELINE_DAYS = 3
 
-    /** The baseline window: the user's own last 7 days, as in the brief. */
+    /** The baseline window: the 7 days before today (Plews et al. 2013). */
     const val BASELINE_DAYS = 7
 
     /**
@@ -74,7 +86,8 @@ object ReadinessRule {
     fun evaluate(
         today: String,
         days: List<HealthMetrics>,
-        minBaselineDays: Int = DEFAULT_MIN_BASELINE_DAYS
+        minBaselineDays: Int = DEFAULT_MIN_BASELINE_DAYS,
+        swcMultiplier: Double = SWC_CV_MULTIPLIER
     ): Readiness {
         val todayRecord = days.firstOrNull { it.date == today }
         val sleep = todayRecord?.sleepMinutes?.takeIf { it > 0 }
@@ -83,7 +96,7 @@ object ReadinessRule {
 
         val signals = buildList {
             if (sleep != null && sleep < MIN_SLEEP_MINUTES) add(ReadinessSignal.ShortSleep(sleep))
-            if (resting != null && baseline != null && baseline.isRaised(resting)) {
+            if (resting != null && baseline != null && baseline.isRaised(resting, swcMultiplier)) {
                 add(ReadinessSignal.RestingHrAboveUsual(resting, baseline.mean.roundToInt()))
             }
         }
@@ -110,17 +123,20 @@ object ReadinessRule {
             .map { it.heartRate.toDouble() }
         if (values.size < minBaselineDays) return null
         val mean = values.average()
-        val sd = if (values.size < 2) 0.0 else {
+        val sd = if (values.size >= FULL_BASELINE_DAYS) {
             sqrt(values.sumOf { (it - mean) * (it - mean) } / (values.size - 1))
+        } else {
+            TYPICAL_RESTING_HR_CV * mean
         }
         return Baseline(mean, sd)
     }
 
+    /** [sd] is the user's own SD with a full week, else the typical 10% CV of the mean. */
     internal data class Baseline(val mean: Double, val sd: Double) {
-        /** Over the mean by more than 1 SD and by more than 2% of the mean. */
-        fun isRaised(bpm: Int): Boolean {
+        /** Over the mean by more than [multiplier] x SD and by more than 2% of the mean. */
+        fun isRaised(bpm: Int, multiplier: Double = SWC_CV_MULTIPLIER): Boolean {
             val rise = bpm - mean
-            return rise > SWC_SD_MULTIPLIER * sd && rise > SWC_MIN_FRACTION * mean
+            return rise > multiplier * sd && rise > SWC_MIN_FRACTION * mean
         }
     }
 }

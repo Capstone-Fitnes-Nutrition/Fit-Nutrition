@@ -137,6 +137,22 @@ class ReadinessRuleTest {
     }
 
     @Test
+    fun underAFullWeekTheTypicalTenPercentCvIsUsed() {
+        // 4 days at 60: own SD would be 0, so the 10% typical CV (6 bpm) applies instead
+        val short = (1..4).map { HealthMetrics(date = today.minusDays(it.toLong()).toString(), heartRate = 60) }
+        val baseline = ReadinessRule.restingBaseline(today.toString(), short)!!
+        assertEquals(6.0, baseline.sd, 1e-9)
+        assertFalse(baseline.isRaised(66)) // +6 is not more than 1 x 6
+        assertTrue(baseline.isRaised(67))
+    }
+
+    @Test
+    fun withAFullWeekTheUsersOwnSdIsUsed() {
+        val baseline = ReadinessRule.restingBaseline(today.toString(), steadyWeek)!!
+        assertEquals(1.633, baseline.sd, 1e-3)
+    }
+
+    @Test
     fun fewerThanThreeBaselineDaysGivesNoBaseline() {
         assertNull(ReadinessRule.restingBaseline(today.toString(), steadyWeek.take(2)))
     }
