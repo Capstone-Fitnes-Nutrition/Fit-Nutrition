@@ -30,42 +30,67 @@ python -I ml/workouts/simulate_users.py build/workouts exercises.json 0.1
 ```
 
 ## Results
-The comparison tables are in `ml/results/`.
 
-## Results (held-out test, last liked recipe per user; workouts: leave-one-program-out)
+Every number below is copied from a file in `ml/results/`; the last column names it. Nothing
+here is rounded up. Numbers not listed here should not be quoted.
 
-Meals (HUMMUS, 19,773 test users, catalogue 60,179 recipes, random HR@10 = 0.0002):
+### Meals (HUMMUS, held-out test: each user's last liked recipe, 19,773 users, 60,179 recipes)
 
-| Model | Top 1 | HR@10 | NDCG@10 | Pick vs random | Median rank (of 60,179) | Distinct recipes recommended | Mean FSA points of top 10 (4 best, 12 worst) |
-|---|---|---|---|---|---|---|---|
-| Random | .00002 | .0002 | | .500 | 30,090 | | |
-| Popularity | .0039 | .0232 | .0117 | .822 | 3,561 | 52 | 9.95 |
-| Item-kNN (Sarwar 2001) | .0046 | .0193 | .0109 | .548 | 30,214 | 21,866 | 8.32 |
-| ALS (Hu 2008) | .0030 | .0200 | .0099 | .663 | 12,426 | 749 | 8.53 |
-| BPR (Rendle 2009) | .0013 | .0055 | .0019 | .682 | 14,597 | 31,869 | 7.99 |
-| Flavour profile only | .0000 | .0006 | .0002 | .572 | 23,934 | 38,766 | 7.94 |
-| **Blend (kNN .25 + popularity 1)** | **.0052** | .0222 | **.0123** | **.823** | **3,478** | 13,961 | 8.64 |
-| **Blend + health 0.5 (shipped)** | .0049 | .0221 | .0120 | .804 | 4,000 | 14,120 | **8.20** |
+| Claim | Value | File → key |
+|---|---|---|
+| Shipped engine (kNN .25 + popularity + health .5): next recipe in top 10 | .0221 | `meal_results.json` → `test/learned blend + health 0.5` |
+| Popularity: next recipe in top 10 | .0232 | `meal_results.json` → `test/popularity` |
+| Random: next recipe in top 10 | .00017 | `meal_results.json` → `random` |
+| Shipped vs popularity: distinct recipes recommended | 14,120 vs 52 | same rows, `coverage` |
+| Shipped vs popularity: mean FSA points of the top 10 (lower is healthier) | 8.20 vs 9.95 | same rows, `mean_FSA_top10` |
+| Same blend without the health term | HR@10 .0222, FSA 8.64, 13,961 recipes | `test/learned blend` |
+| Item-kNN / ALS / BPR alone, HR@10 | .0193 / .0200 / .0037 | `test/itemknn`, `test/als`, `test/bpr` |
+| Blend weights chosen on validation, not test | knn .25, popularity 1, profile 0 | `meal_results.json` → `val/blend grid`, `blend_weights` |
+| Health weight check (one-SE rule on validation) | all of 0–1.0 pass; .5 kept | `meal_health_weight_check.json` |
 
-Top 1 and HR@10 are the chance the recipe the user actually cooked next is our first suggestion or in our top 10. Pick vs random is the chance we rank it above a random recipe they did not pick (ties count half). Item-kNN only scores recipes near something the user liked, so most of the catalogue ties at zero; that is why its pick-vs-random is close to a coin flip while its top 1 is good, and why the blend adds popularity.
+The accuracy is a tie with popularity (the gaps are within one standard error, about .001).
+What the engine adds is variety and healthier picks.
 
-The blend ranks the hidden recipe better than popularity (NDCG +5%) while recommending 270x more distinct recipes, and the health term makes the top 10 healthier at almost no accuracy cost. The onboarding quiz did not beat popularity for brand-new users (quiz weight 0 chosen on validation), so for cold start the quiz drives filters, explanations and the learner's starting point rather than ranking.
+### Healthier swap (shipped 25,000-recipe catalogue, 2,000 most popular meals)
 
-Workouts (68 Liftosaur programs, 1,593 hidden-exercise cases, 227 candidate exercises):
+| Claim | Value | File → key |
+|---|---|---|
+| Similarity floor picked by the pre-set rule | 5 most similar recipes | `meal_swap_eval.json` → `k` |
+| Meals that get a swap | 72.8% | `popular["5"].share_with_swap` |
+| Median like drop (similarity vs the closest neighbour) | 14.9% | `popular["5"].median_like_drop` |
+| Mean FSA points, pick → swap | 8.69 → 5.56 | `popular["5"].mean_fsa_pick/swap` |
+| Median change per 100 g: sat fat / sugar / salt | −78% / −44% / −65% | `popular["5"].median_change_per_100g` |
 
-| Model | Top 1 | HR@10 | Pick vs random | Median rank (of 227) |
-|---|---|---|---|---|
-| Random | .004 | .044 | .500 | 113.5 |
-| Popularity (by goal) | .134 | .383 | .807 | 18.5 |
-| Pairing only (item-kNN) | .171 | .462 | .846 | 13 |
-| Style profile only | .009 | .191 | .558 | 88.5 |
-| Done before only | .110 | .380 | .838 | 18 |
-| **Learned blend (shipped)** | .156 | **.478** | **.851** | **12** |
+A held-out HR@10 for "main vs swap" was not run: it needs the HUMMUS reviews, which are not
+stored with the repository.
 
-Simulated users (on-phone learner): HR@5 .537 in week 1 to .691 by week 5, vs fixed model .652.
+### Workouts: real lifters (133 lifters, 22,179 next-exercise picks, 118 exercises)
 
-How to read these: we score picks, not stars. Food.com ratings are 94% four or five stars, so a rating only decides whether a recipe counts as one the user picked. Every number is a chance about the recipe the user actually cooked next, hidden from the model: HR@10 = .022 means a 2.2% chance it is in our top 10 out of 60,179 (random: 0.02%, so about 110x random). The training scripts also report `top1` (the chance it is our first suggestion), `pick_vs_random` (the chance we rank it above a random recipe they did not pick; 0.5 is a coin flip) and `median_rank` (where it lands in the whole catalogue).
+| Claim | Value | File → key |
+|---|---|---|
+| Shipped (refit) engine, next exercise in top 10, unseen lifters | .677 (95% CI .617–.741) | `workout_engine_eval.json` → `A_by_lifter.refit` |
+| Repeat recent / old engine / popularity | .671 / .526 / .387 | `A_by_lifter` |
+| Refit vs old engine | +.151 (CI .122 to .184) | `A_paired["refit vs shipped"]` |
+| Refit vs repeat recent | +.006 (CI −.059 to .072), a tie | `A_paired["refit vs repeat recent"]` |
+| Newest 20% of sessions: refit vs repeat recent | .722 vs .679 (+.042, CI −.022 to .111) | `B_temporal`, `B_temporal_paired` |
+| Exercises covered by the top 10: refit vs repeat recent | 92% vs 82% | `A_by_lifter.*.coverage_top10` |
+| Blend weights (pairing, goal popularity, done before) | .80, .11, .89 | `workout_engine_eval.json` → `final_refit` |
+| Data audit | 395 files, 175 accounts, 133 lifters kept | `workout_engine_eval.json` → `audit` |
+| Coach programs | 66 programs, 330 days, 227 exercises | `workout_results.json` |
+| Coach-only blend, next exercise in top 10 (leave programs out) | .478 vs popularity .383 | `workout_results.json` |
+| Training-need re-rank: push/pull imbalance | 1.148 → 0.845, for −.049 of top 10 | `workout_need_eval.json` |
+| Twice-a-week rule: top-10 cost / groups trained twice a week | +.001 / .385 → .394 | `workout_rules_eval.json` → `paired["R2 twice a week only minus current"]` |
+| 2-groups cap + push/pull gate (built, off): top-10 cost | −.225 | `workout_rules_eval.json` → `paired["all rules minus current"]` |
 
-Ceiling (choice model over 3,000 test users): the typical user's real next pick gets about 2.9x the chance of a random recipe (mean about 17x, pulled up by users whose next pick is close to their history). Only 11% of next picks are linked to anything the user liked before. Even an oracle that knows whether the pick is linked only reaches 2.9x for the median user (about 400x for linked users), so a much higher median is not reachable from Food.com reviews alone; the app's own repeat and skip logs are the way up.
+### On-phone learner
 
-Note: a logistic-regression blend on sampled negatives was tried first; it collapsed to popularity, because uniform negatives are mostly unpopular items. Weights are therefore chosen by grid search on validation NDCG@10.
+| Claim | Value | File → key |
+|---|---|---|
+| Old app settings (weak prior, exploration on), first 5 sessions | .417 | `workout_engine_eval.json` → `learner_with_refit_prior.learner_app_settings["1-5"]` |
+| Tuned settings (strong prior, no exploration) vs fixed weights, first 5 sessions | .645 vs .640 | `learner_with_refit_prior.learner_tuned` / `fixed_weights` |
+
+The learner starts from the trained model and learns slowly from the user's likes and skips.
+Exploration is off in both engines because the replay showed it made picks worse.
+
+Pre-set pass rules and how they came out: `rules_preregistration.md`, `rules_outcome.md`.
+Where every weight and threshold comes from: `weights_provenance.md`.

@@ -18,7 +18,7 @@ This is the build spec for the Kotlin side. The Python training code is in `ml/`
 1. **`BayesianLinearLearner`**: the shared learner (Personalized HeartSteps, Liao et al. 2020).
    - State: precision matrix `P` (d×d) and vector `b`. The mean is `P⁻¹b`.
    - `update(x, reward)`: `P += xxᵀ/σ²`, `b += x·r/σ²`, with σ² = 0.25.
-   - `sample(rng, exploreScale = 0.1)`: draw from N(mean, exploreScale·P⁻¹) using Cholesky.
+   - `sample(rng, exploreScale)`: draw from N(mean, exploreScale·P⁻¹) using Cholesky. Both engines pass 0 (no exploration), so they use the posterior mean.
    - Prior comes from the asset weights. Serialise to and from a FloatArray so it can be persisted per user (Firestore `users/{uid}/learner/{meal|workout}`).
    - Rewards: COMPLETED/logged = 1, ACCEPTED = 0.7, DISMISSED or skipped after SHOWN = 0. Hook these into the existing `RecommendationFeedback` events.
 2. **`FlavourProfile`**: per attribute,
