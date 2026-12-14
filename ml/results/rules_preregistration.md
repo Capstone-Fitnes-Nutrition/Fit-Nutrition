@@ -69,3 +69,57 @@ chosen now is **not** pre-set. We apply the one-standard-error rule (Hastie, Tib
 Friedman 2009, *Elements of Statistical Learning*, §7.10): allowed λ are those whose validation
 HR@10 is within one standard error of the best. We report which λ pass and keep the shipped
 value only if it passes.
+
+---
+
+# Addendum: rules for the downloaded data (written 14 Dec 2026, about 2 AM, before any run)
+
+Florian approved downloading HUMMUS (`pp_recipes.zip`, `pp_reviews.zip`) and the Liftosaur
+`programs/builtin` folder. They sit in `ml/data/` (gitignored, never committed). The rules below
+were written before the scripts that use them were run.
+
+## 4. Held-out like vs health for "main" vs "swap" (`ml/meals/swap_heldout_eval.py` → `meal_swap_heldout.json`)
+
+Same data, split and models as `train.py` (each user's last liked recipe is the test pick, the
+one before it validation; train+validation is the history; item-kNN with the tuned shrink/top-n;
+blend weights from `meal_results.json`; shipped health weight 0.5).
+
+- **Main list:** the shipped blend's top 10 for each test user.
+- **Swap list:** the same 10, each replaced by its healthier swap where one exists (the §2 rule:
+  among the pick's k = 5 most similar item-kNN neighbours that are real meals, the one with the
+  fewest FSA points, at least 1 point fewer; otherwise the pick stays).
+- Reported: HR@10 and mean FSA points of both lists; how often the user's real next pick is a
+  swap; paired bootstrap over users (2,000 resamples, 95% interval) for the HR@10 difference.
+- **Claim rule:** we may say "the swap costs little like" only if the HR@10 drop
+  (main − swap list) is ≤ 25% of the main list's HR@10 (the same X as the similarity floor).
+  Either way the swap ships as an *option* next to the main pick, never in its place.
+
+## 5. Meal learner prior strength and exploration (`ml/meals/learner_tune.py` → `meal_learner_tuning.json`)
+
+Replay on HUMMUS: for each sampled user, the on-phone learner starts from the shipped prior
+(mean = blend weights × 0.15, noise variance 0.25) and is updated with every rated training
+recipe of that user (features as in `MealEngineV2`: z-scored kNN, profile, popularity, health,
+bias; reward 1 for 4–5 stars, 0 for 1–2 stars, 3 stars skipped). It then ranks the catalogue.
+
+- Grid: prior precision c ∈ {1, 5, 25, 125, 625, 10,000} on the kNN, popularity and health
+  weights (profile at c × 4/25, bias 0.01, as shipped); exploration (Thompson draw scale)
+  ∈ {0, 0.1, 0.3}, 3 seeds each.
+- **Tuned on validation only** (4,000 validation users, each user's validation pick), measure
+  NDCG@10. Rule: among exploration 0, take the **largest** c (most cautious) whose NDCG@10 is
+  within one standard error of the best c (Hastie et al. 2009, §7.10). Exploration stays 0
+  unless some scale > 0 beats 0 at the chosen c by more than one standard error.
+- The chosen setting is then run once on the test picks and reported next to "no learner".
+
+## 6. Coach programs (`ml/workouts/coach_shape.py` → `coach_session_shape.json`)
+
+From the parsed Liftosaur built-in programs (the same parser and exercise mapping as
+`train_workouts.py`):
+- **Muscle groups per session:** distinct body parts per program day (days with 2+ exercises,
+  first 6 exercises as the engine builds at most 6). Median and p25–p75 over days, and the
+  median of per-program medians.
+- **Push:pull:** push = chest + shoulders, pull = back, counted as exercise slots and as sets,
+  pooled over all programs, and the median of per-program ratios.
+- **Rule:** `SessionShape.GROUP_CAP` and `PUSH_PULL_RATIO` switch to the coach values (the coach
+  programs are the "what works" source; the lifters are what people do). If the coach median
+  group count is 2, the cap stays 2. The ratio is replaced by the coach set-based pooled ratio,
+  rounded to 3 decimals. If either value changes, `workout_rules_eval.py` is re-run with it.
