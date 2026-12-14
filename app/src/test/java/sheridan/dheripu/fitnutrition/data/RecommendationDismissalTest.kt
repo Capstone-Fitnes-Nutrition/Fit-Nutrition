@@ -78,7 +78,7 @@ class RecommendationDismissalTest {
 
     @Test
     fun `a dismissal sticks even when the feedback write fails`() = runTest(dispatcher) {
-        // Reason: suppression used to depend entirely on reading the dismissal back out of the
+        // Suppression used to depend entirely on reading the dismissal back out of the
         // feedback log, so a failed write silently handed the suggestion straight back.
         source.feedbackError = IllegalStateException("offline")
         val viewModel = viewModel()
@@ -133,6 +133,24 @@ class RecommendationDismissalTest {
                 it.action == FeedbackAction.RESTORED && it.itemId == target.itemId
             }
         )
+    }
+
+    @Test
+    fun `undo clears the swapped in line`() = runTest(dispatcher) {
+        source.extraRecipes = (3..6).map { source.recipeWithId(it, 500.0 + it * 10) }
+        val viewModel = viewModel()
+        viewModel.loadMeals()
+        advanceUntilIdle()
+        assertTrue(meals(viewModel).hasReserves)
+        val target = meals(viewModel).items.first()
+        viewModel.dismiss(target.recommendationId)
+        advanceUntilIdle()
+        assertTrue(meals(viewModel).notice.orEmpty().startsWith("Swapped in"))
+
+        viewModel.restore(target.recommendationId)
+        advanceUntilIdle()
+
+        assertNull(meals(viewModel).notice)
     }
 
     @Test
@@ -293,6 +311,9 @@ class RecommendationDismissalTest {
 
     private class FakeSource : RecommendationDataSource {
         var feedbackError: Exception? = null
+
+        /** Extra recipes past the top three, so a dismissal has something to swap in. */
+        var extraRecipes: List<Recipe> = emptyList()
         val recorded = mutableListOf<RecommendationFeedback>()
         var mealsLogged = 0
 
@@ -324,11 +345,16 @@ class RecommendationDismissalTest {
             )
         )
 
-        // Reason: two candidates against the engine's top-three cut, so every eligible recipe is
+        // Two candidates against the engine's top-three cut, so every eligible recipe is
         // shown. A longer list would let a restored recipe be ranked out rather than suppressed,
         // and the test could not tell the two apart.
         override suspend fun recipeCandidates(filters: RecipeFilters): List<Recipe> =
-            listOf(recipe(1, 600.0), recipe(2, 450.0))
+            listOf(recipe(1, 600.0), recipe(2, 450.0)) + extraRecipes
+
+        fun recipeWithId(id: Int, calories: Double) = recipe(id, calories)
+
+        override suspend fun exercisesForEquipment(equipment: String): List<Exercise> =
+            emptyList()
 
         override suspend fun exerciseCandidates(bodyPart: String): List<Exercise> = listOf(
             Exercise("$bodyPart-1", "$bodyPart body weight move", bodyPart, "", emptyList(),

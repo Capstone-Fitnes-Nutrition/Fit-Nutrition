@@ -1,544 +1,451 @@
 package sheridan.dheripu.fitnutrition.ui.screens
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
-import androidx.compose.material.icons.automirrored.filled.Login
-import androidx.compose.material.icons.automirrored.filled.Logout
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.delay
+import sheridan.dheripu.fitnutrition.BuildConfig
 import sheridan.dheripu.fitnutrition.data.HealthViewModel
+import sheridan.dheripu.fitnutrition.model.HealthMetrics
+import sheridan.dheripu.fitnutrition.model.health.ConnectFailure
+import sheridan.dheripu.fitnutrition.model.health.ConnectOutcome
+import sheridan.dheripu.fitnutrition.model.health.ConnectOutcomes
+import sheridan.dheripu.fitnutrition.model.health.DataSourceLine
+import sheridan.dheripu.fitnutrition.model.health.ForcedOutcome
+import sheridan.dheripu.fitnutrition.model.health.HealthAlert
+import sheridan.dheripu.fitnutrition.model.health.SourceDeviceKind
+import sheridan.dheripu.fitnutrition.model.health.WatchBrand
+import sheridan.dheripu.fitnutrition.ui.screens.watch.ConnectFlowActions
+import sheridan.dheripu.fitnutrition.ui.screens.watch.ConnectFlowData
+import sheridan.dheripu.fitnutrition.ui.screens.watch.ConnectFlowPosition
+import sheridan.dheripu.fitnutrition.ui.screens.watch.ConnectStep
+import sheridan.dheripu.fitnutrition.ui.screens.watch.ConnectWatchFlow
+import sheridan.dheripu.fitnutrition.ui.screens.watch.DevPanelChip
+import sheridan.dheripu.fitnutrition.ui.screens.watch.DevPanelSheet
+import sheridan.dheripu.fitnutrition.ui.screens.watch.WalkthroughActions
+import sheridan.dheripu.fitnutrition.ui.screens.watch.WalkthroughStep
 
+/**
+ * The Health tab. For the user it is one card (connect, or the connected watch) and a line
+ * saying where the data comes from; the demo tools sit in a debug-only dev panel.
+ */
 @Composable
 fun WearableScreen(padding: Modifier = Modifier) {
     val viewModel: HealthViewModel = viewModel()
+    val context = LocalContext.current
 
-    // Reason: Health Connect grants arrive through an activity result, not a redirect. The
-    // contract takes the set of permissions to ask for and hands back the set granted.
-    val permissionLauncher = rememberLauncherForActivityResult(
-        contract = PermissionController.createRequestPermissionResultContract()
-    ) { granted -> viewModel.onPermissionResult(granted) }
+    var flowStep by rememberSaveable { mutableStateOf<ConnectStep?>(null) }
+    var guideStep by rememberSaveable { mutableStateOf(WalkthroughStep.WATCH_APP) }
+    var brand by rememberSaveable { mutableStateOf(WatchBrand.FITBIT) }
+    var failure by rememberSaveable { mutableStateOf<ConnectFailure?>(null) }
+    var deniedBefore by rememberSaveable { mutableStateOf(false) }
+    var forced by rememberSaveable { mutableStateOf(ForcedOutcome.AS_IT_HAPPENS) }
+    // the walkthrough step to show when the user comes back from another app
+    var resumeAt by rememberSaveable { mutableStateOf<WalkthroughStep?>(null) }
+    var showProvider by rememberSaveable { mutableStateOf(false) }
+    var showDevPanel by rememberSaveable { mutableStateOf(false) }
 
     val isAuthenticated by viewModel.isAuthenticated.collectAsStateWithLifecycle()
+    val hasAccess by viewModel.hasAccess.collectAsStateWithLifecycle()
     val healthMetrics by viewModel.healthMetrics.collectAsStateWithLifecycle()
     val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
     val errorMessage by viewModel.errorMessage.collectAsStateWithLifecycle()
     val useMockData by viewModel.useMockData.collectAsStateWithLifecycle()
     val alerts by viewModel.alerts.collectAsStateWithLifecycle()
     val weeklyMetrics by viewModel.weeklyMetrics.collectAsStateWithLifecycle()
+    val sources by viewModel.sources.collectAsStateWithLifecycle()
+    val devices by viewModel.devices.collectAsStateWithLifecycle()
+    val devPanel by viewModel.devPanel.collectAsStateWithLifecycle()
+    val devMessage by viewModel.devMessage.collectAsStateWithLifecycle()
 
-    // Reason: checkAuthentication already syncs when connected. The old version also read
-    // isAuthenticated, which is still false at first composition, so the branch never ran.
+    // this also syncs if we're already connected
     LaunchedEffect(Unit) { viewModel.checkAuthentication() }
 
+    fun showOutcome(outcome: ConnectOutcome) {
+        failure = (outcome as? ConnectOutcome.Failed)?.reason
+        // a forced outcome is for one run; a retry goes the real way
+        forced = ForcedOutcome.AS_IT_HAPPENS
+        flowStep = ConnectStep.RESULT
+    }
+
+    fun openWalkthrough(at: WalkthroughStep) {
+        guideStep = at
+        flowStep = ConnectStep.WALKTHROUGH
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = PermissionController.createRequestPermissionResultContract()
+    ) { granted ->
+        // sample data needs no grant, so only a real read cares what came back
+        if (!useMockData) viewModel.onPermissionResult(granted)
+        val denied = ConnectOutcomes.afterPermission(granted.size)
+        if (denied != null && !useMockData) showOutcome(denied)
+        else openWalkthrough(WalkthroughStep.CHECKING)
+    }
+
+    fun startConnect(replay: Boolean = false) {
+        failure = null
+        deniedBefore = false
+        forced = viewModel.takeForcedOutcome()
+        val missing = !useMockData && !viewModel.isHealthConnectInstalled
+        when {
+            forced == ForcedOutcome.NO_HEALTH_CONNECT || (missing && forced.failure == null) ->
+                showOutcome(ConnectOutcome.Failed(ConnectFailure.NO_HEALTH_CONNECT))
+            // already allowed: nothing to walk through, read straight away
+            !replay && hasAccess && forced == ForcedOutcome.AS_IT_HAPPENS ->
+                flowStep = ConnectStep.SYNC
+            else -> openWalkthrough(WalkthroughStep.WATCH_APP)
+        }
+    }
+
+    // Step 2's button: ask Health Connect, or open FitNutrition's page there after a refusal.
+    fun allowAccess() {
+        when {
+            forced == ForcedOutcome.DENIED ->
+                showOutcome(ConnectOutcome.Failed(ConnectFailure.ACCESS_DENIED))
+            !viewModel.isHealthConnectInstalled -> openWalkthrough(WalkthroughStep.CHECKING)
+            deniedBefore -> {
+                resumeAt = WalkthroughStep.CHECKING
+                openHealthConnectAccess(context)
+            }
+            else -> permissionLauncher.launch(viewModel.healthConnectPermissions)
+        }
+    }
+
+    fun walkthroughAction() {
+        when (guideStep) {
+            WalkthroughStep.WATCH_APP -> {
+                resumeAt = WalkthroughStep.ALLOW_ACCESS
+                openWatchApp(context, brand)
+            }
+            WalkthroughStep.ALLOW_ACCESS -> allowAccess()
+            WalkthroughStep.CHECKING -> flowStep = ConnectStep.SYNC
+        }
+    }
+
+    fun skipStep() {
+        when (guideStep) {
+            WalkthroughStep.WATCH_APP -> guideStep = WalkthroughStep.ALLOW_ACCESS
+            WalkthroughStep.ALLOW_ACCESS -> if (forced == ForcedOutcome.DENIED) {
+                showOutcome(ConnectOutcome.Failed(ConnectFailure.ACCESS_DENIED))
+            } else {
+                guideStep = WalkthroughStep.CHECKING
+            }
+            WalkthroughStep.CHECKING -> flowStep = ConnectStep.SYNC
+        }
+    }
+
+    fun backStep() {
+        when (guideStep) {
+            WalkthroughStep.WATCH_APP -> flowStep = null
+            WalkthroughStep.ALLOW_ACCESS -> guideStep = WalkthroughStep.WATCH_APP
+            WalkthroughStep.CHECKING -> guideStep = WalkthroughStep.ALLOW_ACCESS
+        }
+    }
+
+    fun fix(failed: ConnectOutcome.Failed) {
+        when (failed.reason) {
+            ConnectFailure.ACCESS_DENIED -> {
+                deniedBefore = true
+                openWalkthrough(WalkthroughStep.ALLOW_ACCESS)
+            }
+            ConnectFailure.NO_WATCH_DATA -> openWalkthrough(WalkthroughStep.WATCH_APP)
+            ConnectFailure.READ_FAILED -> flowStep = ConnectStep.SYNC
+            ConnectFailure.NO_HEALTH_CONNECT -> openPlayListing(context, HEALTH_CONNECT_PACKAGE)
+        }
+    }
+
+    // back from the watch's app or Health Connect: carry on without another tap
+    val onReturn by rememberUpdatedState {
+        val next = resumeAt
+        if (next != null && flowStep == ConnectStep.WALKTHROUGH) openWalkthrough(next)
+        resumeAt = null
+    }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) onReturn()
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+
+    // step 3 starts the check by itself
+    LaunchedEffect(flowStep, guideStep) {
+        if (flowStep == ConnectStep.WALKTHROUGH && guideStep == WalkthroughStep.CHECKING) {
+            delay(CHECKING_PAUSE_MILLIS)
+            flowStep = ConnectStep.SYNC
+        }
+    }
+
+    val simulated = DataSourceLine.isSimulated(useMockData, sources)
+    val sourceLine = DataSourceLine.text(useMockData, sources)
+    val syncState = if (isAuthenticated) {
+        WatchSyncState.Connected(
+            watchName = (sources.firstOrNull { it.deviceKind != SourceDeviceKind.PHONE }
+                ?.let { it.deviceName ?: it.appName } ?: "Your watch")
+                // the devices list below names the rest
+                .let { name ->
+                    if (devices.hasMultipleDevices) "${devices.devices.size} devices" else name
+                },
+            sources = sources,
+            lastSync = healthMetrics?.lastSyncTime.orEmpty(),
+            sampleData = simulated,
+            syncing = isLoading,
+            devices = devices
+        )
+    } else {
+        WatchSyncState.NotConnected(available = viewModel.isHealthConnectInstalled)
+    }
+
+    Box(modifier = padding.fillMaxSize()) {
+        val step = flowStep
+        when {
+            step != null -> ConnectWatchFlow(
+                position = ConnectFlowPosition(
+                    step = step,
+                    walkthrough = guideStep,
+                    brand = brand,
+                    outcome = failure?.let { ConnectOutcome.Failed(it) }
+                        ?: ConnectOutcome.Connected,
+                    deniedBefore = deniedBefore,
+                    forced = forced
+                ),
+                data = ConnectFlowData(
+                    sampleData = simulated,
+                    isLoading = isLoading,
+                    readFailed = errorMessage != null,
+                    hasAccess = hasAccess,
+                    sources = sources,
+                    metrics = healthMetrics,
+                    alerts = alerts,
+                    sourceLine = sourceLine
+                ),
+                actions = ConnectFlowActions(
+                    walkthrough = WalkthroughActions(
+                        onBrand = { brand = it },
+                        onAction = { walkthroughAction() },
+                        onBack = { backStep() },
+                        onSkip = { skipStep() }
+                    ),
+                    onStartSync = { viewModel.reconnect() },
+                    onOutcome = { showOutcome(it) },
+                    onFix = { fix(it) },
+                    onClose = { flowStep = null },
+                    onViewProvider = {
+                        flowStep = null
+                        showProvider = true
+                    }
+                )
+            )
+            showProvider -> DataProviderScreen(
+                state = syncState,
+                devices = devices,
+                metrics = healthMetrics,
+                onBack = { showProvider = false },
+                onSync = { if (isAuthenticated) viewModel.fetchHealthMetrics() else startConnect() },
+                onOpenHealthConnect = { openHealthConnect(context) }
+            )
+            else -> HealthHome(
+                state = syncState,
+                content = HealthHomeContent(
+                    sourceLine = sourceLine,
+                    simulated = simulated,
+                    errorMessage = errorMessage,
+                    alerts = alerts,
+                    metrics = healthMetrics,
+                    week = weeklyMetrics,
+                    isLoading = isLoading
+                ),
+                onConnect = { startConnect() },
+                onSync = { viewModel.fetchHealthMetrics() },
+                onShowProvider = { showProvider = true },
+                onDisconnect = { viewModel.logout() },
+                onDismissError = { viewModel.clearError() }
+            )
+        }
+
+        // debug builds only: release builds never show the dev tools.
+        // Reason: top right sits beside the title, so it never covers a metric card.
+        if (BuildConfig.DEBUG && flowStep == null && !showProvider) {
+            DevPanelChip(
+                onClick = { showDevPanel = true },
+                modifier = Modifier.align(Alignment.TopEnd).padding(16.dp)
+            )
+        }
+        if (BuildConfig.DEBUG && showDevPanel) {
+            DevPanelSheet(
+                sampleData = useMockData,
+                state = devPanel,
+                message = devMessage,
+                onSampleData = { viewModel.setUseMockData(it) },
+                onWatch = { viewModel.setSimulatedWatch(it) },
+                onSecondDevice = { viewModel.setSecondDevice(it) },
+                onScenario = { viewModel.setScenario(it) },
+                onOutcome = { viewModel.setForcedOutcome(it) },
+                onRevoke = { viewModel.revokeAccess() },
+                onClear = { viewModel.clearDemoData() },
+                onReplay = {
+                    showDevPanel = false
+                    showProvider = false
+                    startConnect(replay = true)
+                },
+                onDismiss = { showDevPanel = false }
+            )
+        }
+    }
+}
+
+/** What the Health tab shows below the watch card. */
+private data class HealthHomeContent(
+    val sourceLine: String,
+    val simulated: Boolean,
+    val errorMessage: String?,
+    val alerts: List<HealthAlert>,
+    val metrics: HealthMetrics?,
+    val week: List<HealthMetrics>,
+    val isLoading: Boolean
+)
+
+@Composable
+private fun HealthHome(
+    state: WatchSyncState,
+    content: HealthHomeContent,
+    onConnect: () -> Unit,
+    onSync: () -> Unit,
+    onShowProvider: () -> Unit,
+    onDisconnect: () -> Unit,
+    onDismissError: () -> Unit
+) {
+    val connected = state is WatchSyncState.Connected
     Column(
-        modifier = padding
+        modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Header
         Text(
-            text = "Wearable",
+            text = "Your watch",
             style = MaterialTheme.typography.headlineMedium,
-            modifier = Modifier.padding(bottom = 8.dp)
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(bottom = 4.dp)
         )
-
-        // Connection Status Card
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(
-                containerColor = if (isAuthenticated) {
-                    MaterialTheme.colorScheme.secondaryContainer
-                } else {
-                    MaterialTheme.colorScheme.tertiaryContainer
-                }
-            )
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text(
-                        text = if (isAuthenticated) "Reading Health Connect" else "Not connected",
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                    Text(
-                        text = if (isAuthenticated) "Syncing health data" else "Connect to sync your data",
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(top = 4.dp)
-                    )
-                }
-                Icon(
-                    imageVector = if (isAuthenticated) {
-                        Icons.Default.CheckCircle
-                    } else {
-                        Icons.Default.Warning
-                    },
-                    contentDescription = null,
-                    tint = if (isAuthenticated) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.tertiary
-                    },
-                    modifier = Modifier.size(32.dp)
-                )
-            }
+        WatchSyncCard(state, onConnect, onSync, onShowProvider, onDisconnect)
+        if (!connected) return@Column
+        SourceLineRow(content.sourceLine, content.simulated, onShowProvider)
+        content.errorMessage?.let { ErrorCard(it, onDismissError) }
+        if (content.alerts.isNotEmpty()) HealthAlertsSection(content.alerts)
+        when {
+            content.isLoading -> LoadingSection()
+            content.metrics != null -> HealthMetricsSection(metrics = content.metrics)
+            else -> EmptyMetricsSection(onFetch = onSync)
         }
-
-        // Error Message
-        errorMessage?.let { error ->
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.errorContainer
-                )
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = error,
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.weight(1f)
-                    )
-                    IconButton(onClick = { viewModel.clearError() }) {
-                        Icon(
-                            Icons.Default.Close,
-                            contentDescription = "Dismiss",
-                            tint = MaterialTheme.colorScheme.onErrorContainer
-                        )
-                    }
-                }
-            }
-        }
-
-        if (alerts.isNotEmpty()) {
-            HealthAlertsSection(alerts)
-        }
-
-        MockDataToggle(
-            enabled = useMockData,
-            onToggle = { viewModel.setUseMockData(it) }
-        )
-
-        if (!isAuthenticated) {
-            ConnectSection(
-                available = viewModel.isHealthSourceConfigured,
-                onConnectClick = { permissionLauncher.launch(viewModel.requiredPermissions) }
-            )
-        } else {
-            // Health Metrics Section
-            if (isLoading) {
-                LoadingSection()
-            } else {
-                healthMetrics?.let { metrics ->
-                    HealthMetricsSection(
-                        metrics = metrics,
-                        onRefresh = { viewModel.fetchHealthMetrics() },
-                        onLogout = { viewModel.logout() }
-                    )
-                } ?: run {
-                    EmptyMetricsSection(
-                        onFetch = { viewModel.fetchHealthMetrics() }
-                    )
-                }
-            }
-            WeeklyTrendsSection(weeklyMetrics)
-        }
+        WeeklyTrendsSection(content.week)
     }
 }
 
-/**
- * Switches the Health tab between Health Connect and the offline mock, so the metrics, the
- * alerts and the health-driven recommendations can be demonstrated without a watch, and on an
- * emulator where Health Connect does not exist at all.
- */
 @Composable
-private fun MockDataToggle(
-    enabled: Boolean,
-    onToggle: (Boolean) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Card(modifier = modifier.fillMaxWidth()) {
+private fun ErrorCard(error: String, onDismiss: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
+    ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text("Use sample health data", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    text = if (enabled) {
-                        "Showing seven days of generated metrics."
-                    } else {
-                        "Turn on to try the Health tab with no watch and no Health Connect."
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp)
-                )
-                if (enabled) {
-                    // Reason: the panel runs on the machine holding the adb connection, not on
-                    // this device, so the address is shown to read rather than to tap. Tapping
-                    // it here would ask this device for its own localhost and find nothing.
-                    Text(
-                        text = "Set any day from the demo panel at localhost:8777, " +
-                            "on the computer running adb.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(top = 6.dp)
-                    )
-                }
-            }
-            Switch(checked = enabled, onCheckedChange = onToggle)
-        }
-    }
-}
-
-@Composable
-private fun ConnectSection(available: Boolean, onConnectClick: () -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer
-        )
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Default.Watch,
-                contentDescription = null,
-                modifier = Modifier.size(64.dp),
-                tint = MaterialTheme.colorScheme.primary
-            )
             Text(
-                text = "Connect Health Connect",
-                style = MaterialTheme.typography.titleLarge
-            )
-            Text(
-                text = "Grant access to read your steps, resting heart rate, calories, " +
-                    "distance and sleep. A Fitbit, Pixel Watch or phone that writes to " +
-                    "Health Connect feeds this the same way.",
+                text = error,
+                color = MaterialTheme.colorScheme.onErrorContainer,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onPrimaryContainer
-            )
-            Button(
-                onClick = onConnectClick,
-                enabled = available,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Icon(Icons.AutoMirrored.Filled.Login, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Grant access")
-            }
-            if (!available) {
-                Card(
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.errorContainer,
-                        contentColor = MaterialTheme.colorScheme.onErrorContainer
-                    )
-                ) {
-                    Text(
-                        text = "Health Connect is not available on this device. Install it " +
-                            "from Play, or switch on sample data above.",
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(12.dp)
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun LoadingSection() {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(200.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-    ) {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center
-        ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                CircularProgressIndicator()
-                Text(
-                    "Reading your health data",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun HealthMetricsSection(
-    metrics: sheridan.dheripu.fitnutrition.model.HealthMetrics,
-    onRefresh: () -> Unit,
-    onLogout: () -> Unit
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        // Action Buttons
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Button(
-                onClick = onRefresh,
-                modifier = Modifier.weight(1f)
-            ) {
-                Icon(Icons.Default.Refresh, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Sync Data")
-            }
-            OutlinedButton(
-                onClick = onLogout,
-                modifier = Modifier.weight(1f)
-            ) {
-                Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Logout")
-            }
-        }
-
-        Text(
-            text = "Today's metrics",
-            style = MaterialTheme.typography.titleLarge,
-            modifier = Modifier.padding(top = 8.dp)
-        )
-
-        // Reason: seven identical tiles gave steps, sleep and activity level the same weight.
-        // Steps is the number the user opens this tab for, so it leads at display size and the
-        // rest follow as a grid.
-        LeadMetricCard(
-            icon = Icons.AutoMirrored.Filled.DirectionsWalk,
-            title = "Steps today",
-            value = HealthText.count(metrics.steps),
-            supporting = HealthText.activityLevel(metrics.activityLevel)
-        )
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            MetricCard(
-                icon = Icons.Default.MonitorHeart,
-                title = "Resting heart rate",
-                value = metrics.heartRate.takeIf { it > 0 }?.toString() ?: "--",
-                unit = "bpm",
                 modifier = Modifier.weight(1f)
             )
-            MetricCard(
-                icon = Icons.Default.Bedtime,
-                title = "Sleep",
-                value = HealthText.sleep(metrics.sleepMinutes),
-                modifier = Modifier.weight(1f)
-            )
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            MetricCard(
-                icon = Icons.Default.LocalFireDepartment,
-                title = "Calories",
-                value = HealthText.count(metrics.calories),
-                unit = "kcal",
-                modifier = Modifier.weight(1f)
-            )
-            MetricCard(
-                icon = Icons.Default.Straighten,
-                title = "Distance",
-                value = HealthText.distance(metrics.distance),
-                unit = "km",
-                modifier = Modifier.weight(1f)
-            )
-        }
-
-        MetricCard(
-            icon = Icons.Default.Bolt,
-            title = "Active minutes",
-            value = HealthText.count(metrics.activeMinutes),
-            unit = "min",
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        // Last Sync Info
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant
-            )
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text(
-                        "Last sync",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = metrics.lastSyncTime.ifEmpty { "Just now" },
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                }
+            IconButton(onClick = onDismiss) {
                 Icon(
-                    imageVector = Icons.Default.CloudDone,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary
+                    Icons.Default.Close,
+                    contentDescription = "Dismiss",
+                    tint = MaterialTheme.colorScheme.onErrorContainer
                 )
             }
         }
     }
 }
 
-/** The one metric the tab exists to show, at display weight. */
-@Composable
-private fun LeadMetricCard(
-    icon: ImageVector,
-    title: String,
-    value: String,
-    supporting: String,
-    modifier: Modifier = Modifier
-) {
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer,
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-        )
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(20.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(40.dp))
-            Column {
-                Text(title, style = MaterialTheme.typography.labelLarge)
-                Text(value, style = MaterialTheme.typography.displaySmall)
-                Text(supporting, style = MaterialTheme.typography.bodyMedium)
-            }
-        }
+private fun openPlayListing(context: Context, packageName: String) {
+    val listing = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$packageName"))
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    if (runCatching { context.startActivity(listing) }.isFailure) {
+        Toast.makeText(context, "Google Play isn't available.", Toast.LENGTH_SHORT).show()
     }
 }
 
-@Composable
-private fun MetricCard(
-    icon: ImageVector,
-    title: String,
-    value: String,
-    modifier: Modifier = Modifier,
-    unit: String = ""
-) {
-    Card(
-        // Reason: tonal elevation rather than a drop shadow, which is how Material conveys a
-        // raised surface and the only version that holds up in the dark scheme.
-        modifier = modifier.heightIn(min = 112.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    ) {
-        Column(
-            modifier = Modifier.fillMaxSize().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
-            Text(title, style = MaterialTheme.typography.labelMedium)
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(
-                    text = value,
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                if (unit.isNotEmpty()) {
-                    Text(
-                        text = " $unit",
-                        style = MaterialTheme.typography.labelMedium,
-                        modifier = Modifier.padding(bottom = 4.dp)
-                    )
-                }
-            }
-        }
-    }
+private const val HEALTH_CONNECT_PACKAGE = "com.google.android.apps.healthdata"
+private const val CHECKING_PAUSE_MILLIS = 1_200L
+
+/**
+ * Opens the chosen watch's own app, where its Health Connect switch is. Not installed: its
+ * Play listing. No single app (another watch): Health Connect itself.
+ */
+private fun openWatchApp(context: Context, brand: WatchBrand) {
+    val pkg = brand.packageName ?: return openHealthConnect(context)
+    val launch = context.packageManager.getLaunchIntentForPackage(pkg)
+    if (launch != null) context.startActivity(launch) else openPlayListing(context, pkg)
 }
 
-@Composable
-private fun EmptyMetricsSection(onFetch: () -> Unit) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(200.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            Icon(
-                imageVector = Icons.Default.CloudOff,
-                contentDescription = null,
-                modifier = Modifier.size(48.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(modifier = Modifier.height(16.dp))
-            Text(
-                "No data synced yet",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Button(onClick = onFetch) {
-                Text("Fetch Data")
-            }
-        }
+/** Opens FitNutrition's own page in Health Connect, where Allow all is. */
+private fun openHealthConnectAccess(context: Context) {
+    val intent = Intent("android.health.connect.action.MANAGE_HEALTH_PERMISSIONS")
+        .putExtra(Intent.EXTRA_PACKAGE_NAME, context.packageName)
+    if (runCatching { context.startActivity(intent) }.isFailure) openHealthConnect(context)
+}
+
+/** Opens Health Connect's data screen, where the watch's app shows up as a source. */
+private fun openHealthConnect(context: Context) {
+    val opened = runCatching {
+        context.startActivity(HealthConnectClient.getHealthConnectManageDataIntent(context))
+    }
+    if (opened.isFailure) {
+        Toast.makeText(context, "Could not open Health Connect.", Toast.LENGTH_SHORT).show()
     }
 }

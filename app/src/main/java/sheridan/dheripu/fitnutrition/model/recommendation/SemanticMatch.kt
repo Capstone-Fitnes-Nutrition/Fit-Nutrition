@@ -2,15 +2,12 @@ package sheridan.dheripu.fitnutrition.model.recommendation
 
 import kotlin.math.sqrt
 
-/**
- * Turns text into a vector. The app's implementation runs a small sentence-embedding model on
- * the phone; tests use a word-count stand-in. Returns null when the model cannot answer.
- */
+/** Turns text into a vector. The app uses an on-device model, tests use a fake. */
 fun interface TextEmbedder {
     fun embed(text: String): FloatArray?
 }
 
-/** One item the user reacted to, as text the model can read, with +1 liked or -1 dismissed. */
+/** An item the user reacted to, as text. signal is +1 for liked, -1 for dismissed. */
 data class TasteExample(
     val type: RecommendationType,
     val text: String,
@@ -18,20 +15,12 @@ data class TasteExample(
 )
 
 /**
- * The AI feature of the engine: how close a candidate is in meaning to the user's goal and to
- * the items they accepted or dismissed.
- *
- * Reason: tag affinity only credits a tag the user has already reacted to, so a liked "salmon
- * bowl" does nothing for an unseen "tuna poke". Sentence embeddings place those close together,
- * and the goal text gives a new user a signal before any feedback exists.
+ * The AI part of the engine. Scores how close an item's text is to the user's goal and to
+ * things they liked or dismissed, so a liked "salmon bowl" also helps a "tuna poke".
  */
 class SemanticMatcher(embedder: TextEmbedder) {
 
-    /**
-     * Reason: a phone whose CPU has no build of the native library throws a LinkageError, an
-     * Error rather than an Exception, which the ViewModel's error handling would not catch.
-     * Treating it as "no answer" keeps recommendations working without the AI feature.
-     */
+    // if the native library is missing we get a LinkageError, treat it as no model
     private val embedder = TextEmbedder { text ->
         try {
             embedder.embed(text)
@@ -40,13 +29,13 @@ class SemanticMatcher(embedder: TextEmbedder) {
         }
     }
 
-    /** The user's taste as one unit vector, or null when the model returns nothing. */
+    /** The user's taste as one vector: their goal plus their liked/disliked items. */
     fun taste(goalText: String, examples: List<TasteExample>): FloatArray? {
         val goal = embedder.embed(goalText)?.normalized() ?: return null
         val taste = goal.copyOf()
         val used = examples.take(MAX_EXAMPLES)
         if (used.isNotEmpty()) {
-            // Reason: averaged, so the goal keeps a fixed share however much feedback piles up.
+            // averaged so the goal still matters when there is lots of feedback
             val share = EXAMPLE_SHARE / used.size
             used.forEach { example ->
                 val vector = embedder.embed(example.text)?.normalized() ?: return@forEach
@@ -56,7 +45,7 @@ class SemanticMatcher(embedder: TextEmbedder) {
         return taste.normalized()
     }
 
-    /** Cosine similarity of [text] to [taste], clamped to 0..1; null if the model fails. */
+    /** Cosine similarity between 0 and 1, or null if the model fails. */
     fun similarity(taste: FloatArray, text: String): Double? {
         val vector = embedder.embed(text)?.normalized() ?: return null
         if (vector.size != taste.size) return null
@@ -68,17 +57,15 @@ class SemanticMatcher(embedder: TextEmbedder) {
     companion object {
         const val SEMANTIC_MATCH = "semanticMatch"
 
-        /** Extra weight given to the semantic feature next to an engine's own weights. */
         const val WEIGHT = 0.25
 
-        /** A rescaled match at or above this is shown to the user as a reason. */
         const val REASON_THRESHOLD = 0.8
         const val REASON = "AI match for your goal and taste"
 
         private const val MAX_EXAMPLES = 30
         private const val EXAMPLE_SHARE = 1.0
 
-        /** Plain-language description of a meal goal, which is what the model compares to. */
+        /** The goal written as a sentence, for the model to compare against. */
         fun mealGoalText(goal: String?, dietaryPreference: String?): String {
             val normalized = goal.orEmpty().lowercase()
             val base = when {
@@ -92,7 +79,6 @@ class SemanticMatcher(embedder: TextEmbedder) {
             return if (preference == null) base else "$preference $base"
         }
 
-        /** Plain-language description of a workout goal. */
         fun workoutGoalText(goal: String?): String {
             val normalized = goal.orEmpty().lowercase()
             return when {
@@ -106,26 +92,15 @@ class SemanticMatcher(embedder: TextEmbedder) {
     }
 }
 
-/**
- * Wraps a matcher with the user's taste for one recommendation type, ready to score candidates.
- * Built once per ranking run so the taste is embedded only once.
- */
+/** A matcher plus the user's taste, made once per ranking run. */
 internal class TasteScorer private constructor(
     private val matcher: SemanticMatcher,
     private val taste: FloatArray
 ) {
     /**
-     * Similarity of each item's text to the taste, rescaled within this batch: the furthest
-     * item scores 0, and the closest scores 1 only when the gap is at least [MIN_RANGE].
-     *
-     * Reason: the sentence model rates almost any two food or exercise texts 0.8 to 0.9 alike,
-     * so the raw cosine barely moves a weighted total, and the order within the batch is what
-     * carries information. Stretching any gap to the full 0..1 would also stretch noise: two
-     * items 0.001 apart would swing a fifth of the score. Dividing by at least [MIN_RANGE]
-     * keeps a tiny gap tiny.
-     *
-     * All or nothing: if the model fails on any item the feature is dropped for the batch,
-     * since a missing score would count as zero and rank that item down for no reason.
+     * Scores every item, rescaled so the worst in the batch is 0. The raw scores are all
+     * around 0.8-0.9 so they need stretching, but we divide by at least [MIN_RANGE] so tiny
+     * differences stay tiny. If any item fails we return nothing for the whole batch.
      */
     fun scoreAll(textsById: Map<String, String>): Map<String, Double> {
         val raw = textsById.mapValues { (_, text) ->
@@ -137,7 +112,6 @@ internal class TasteScorer private constructor(
     }
 
     companion object {
-        /** Raw cosine gap that counts as a full-strength difference between two items. */
         private const val MIN_RANGE = 0.05
 
         fun create(
@@ -154,7 +128,7 @@ internal class TasteScorer private constructor(
     }
 }
 
-/** The engine's weights plus the semantic weight, used only when the model is available. */
+/** Adds the semantic weight, only used when the model is loaded. */
 internal fun ScoringWeights.withSemantic(): ScoringWeights =
     ScoringWeights(weights + (SemanticMatcher.SEMANTIC_MATCH to SemanticMatcher.WEIGHT))
 

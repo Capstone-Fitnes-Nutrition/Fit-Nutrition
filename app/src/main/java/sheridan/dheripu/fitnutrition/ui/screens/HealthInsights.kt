@@ -28,7 +28,7 @@ object HealthText {
     fun sleep(minutes: Int): String =
         if (minutes <= 0) "--" else "${minutes / 60}h ${"%02d".format(minutes % 60)}m"
 
-    /** The shouting activity level turned into the sentence the card shows under the steps. */
+    /** Turns HIGH, LOW etc. into the text under the steps. */
     fun activityLevel(level: String): String = when (level.uppercase()) {
         "HIGH" -> "Highly active today"
         "MODERATE" -> "Moderately active today"
@@ -37,7 +37,7 @@ object HealthText {
         else -> "Activity level not known yet"
     }
 
-    /** Grouped like the Home summary, which already prints 7,542 rather than 7542. */
+    /** 7542 becomes 7,542. */
     fun count(value: Int): String = java.text.NumberFormat.getIntegerInstance().format(value)
 
     fun distance(kilometres: Double): String =

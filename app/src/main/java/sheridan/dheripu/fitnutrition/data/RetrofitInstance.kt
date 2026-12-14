@@ -7,7 +7,7 @@ import sheridan.dheripu.fitnutrition.BuildConfig
 
 object RetrofitInstance {
 
-    // Reason: the key comes from local.properties (or the environment) so it stays out of git.
+    // The key comes from local.properties (or the environment) so it stays out of git.
     private val apiKey = BuildConfig.EXERCISE_API_KEY
 
     /** False when EXERCISE_API_KEY is missing, so callers can explain the failure. */

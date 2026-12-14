@@ -16,7 +16,7 @@ class MealRecommendationEngineTest {
 
     @Test
     fun prefersTheRecipeOnTheProteinTargetOverOneCarryingFarMore() {
-        // Reason: protein fit used to be the ratio capped at 1, so both of these scored a flat
+        // Protein fit used to be the ratio capped at 1, so both of these scored a flat
         // 1.0 and the order fell to the id tiebreak. Only the calorie fit differs otherwise,
         // and these two are equally far from the target.
         val candidates = listOf(
@@ -222,7 +222,7 @@ class MealRecommendationEngineTest {
 
     @Test
     fun `recipes with no dish type are not collapsed into a single slot`() {
-        // Reason: grouping on the first dish type put every untyped recipe in one "" group, and
+        // Grouping on the first dish type put every untyped recipe in one "" group, and
         // the cap of one per group threw all but one of them away.
         val candidates = (1..3).map { recipe(it, "Recipe $it", dishTypes = emptyList()) }
 

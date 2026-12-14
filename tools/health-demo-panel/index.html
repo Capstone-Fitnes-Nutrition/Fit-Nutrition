@@ -118,9 +118,9 @@
 
   <h1>Health demo panel</h1>
   <p class="sub">
-    Sets a day's health metrics on the attached device. The app's sample-data source reads
-    these before falling back to its generated day, so changing a number here and syncing the
-    Health tab shows the alert rules reacting to it.
+    Sets a day's health metrics on the attached device: either on the simulated watch, which
+    writes them into Health Connect for FitNutrition to read like a real watch, or on the
+    app's in-app sample data used by its demo mode.
   </p>
 
   <!-- Device --------------------------------------------------------- -->
@@ -131,6 +131,19 @@
       Found over <code>adb</code>, so there is nothing to sign into: the override goes to the
       app on whichever device is attached, whatever account it happens to be signed into.
     </p>
+  </section>
+
+  <!-- Target ---------------------------------------------------------- -->
+  <section class="panel" id="targetPanel">
+    <h2>Send to</h2>
+    <div class="buttons" id="targets">
+      <button class="primary" data-target="watch">Simulated watch (Health Connect)</button>
+      <button data-target="sample">In-app sample data (demo mode)</button>
+    </div>
+    <p class="hint" id="targetHint"></p>
+    <div class="buttons" id="weekRow">
+      <button id="week">Write the sample week to the watch</button>
+    </div>
   </section>
 
   <!-- Day ------------------------------------------------------------- -->
@@ -204,11 +217,7 @@
       <button id="clear">Clear this day</button>
     </div>
     <p class="status" id="writeStatus"></p>
-    <p class="hint">
-      Pushed to the app's own <code>files/mock_health/&lt;date&gt;.json</code>. Clearing a day
-      hands it back to the app's generated data. Hit Sync Data on the Health tab, or toggle
-      sample data off and on, to pick up a change.
-    </p>
+    <p class="hint" id="saveHint"></p>
   </section>
 
 </div>
@@ -231,6 +240,43 @@ const PRESETS = {
 
 const el = id => document.getElementById(id);
 let deviceReady = false;
+let target = "watch";
+
+const TARGET_HINTS = {
+  watch: ["The Demo Watch Sync app writes this day into Health Connect as a Simulated Pixel " +
+          "Watch. FitNutrition reads it like any watch, with demo mode off. Calories and " +
+          "distance follow from the steps. Open Demo Watch Sync and pair once first.",
+          "Replaces that day's watch records in Health Connect. Clearing removes them. Tap " +
+          "Sync on the Health tab to pick up a change."],
+  sample: ["FitNutrition's own sample data, read only while its Health tab demo mode is on.",
+           "Pushed to the app's own files/mock_health/<date>.json. Clearing hands the day " +
+           "back to the generated data. Tap Sync on the Health tab to pick up a change."]
+};
+
+function setTarget(name) {
+  target = name;
+  document.querySelectorAll("#targets button").forEach(button =>
+    button.classList.toggle("primary", button.dataset.target === name));
+  el("targetHint").textContent = TARGET_HINTS[name][0];
+  el("saveHint").textContent = TARGET_HINTS[name][1];
+  el("weekRow").style.display = name === "watch" ? "" : "none";
+  loadDay();
+}
+
+el("targets").addEventListener("click", event => {
+  if (event.target.dataset.target) setTarget(event.target.dataset.target);
+});
+
+el("week").addEventListener("click", async () => {
+  status(el("writeStatus"), "Writing the week…", "busy");
+  try {
+    const payload = await (await fetch("/api/week", { method: "POST" })).json();
+    if (!payload.ok) throw new Error(payload.message);
+    status(el("writeStatus"), "Sample week written to Health Connect. Sync the Health tab.", "good");
+  } catch (error) {
+    status(el("writeStatus"), error.message, "err");
+  }
+});
 
 function status(node, text, kind) {
   node.textContent = text;
@@ -244,7 +290,10 @@ async function findDevice() {
     const state = await (await fetch("/api/device")).json();
     deviceReady = state.ok === true;
     status(el("deviceStatus"),
-      state.ok ? `${state.model} — ${state.package}` : state.message,
+      state.ok
+        ? `${state.model} — ${state.package}` + (state.watchInstalled ? " and Demo Watch Sync"
+          : ". Demo Watch Sync isn't installed: ./gradlew :demo-wearable:installDebug")
+        : state.message,
       state.ok ? "good" : "err");
   } catch (error) {
     deviceReady = false;
@@ -325,7 +374,7 @@ el("date").addEventListener("change", loadDay);
 
 async function call(method, body) {
   const date = el("date").value;
-  const url = `/api/day?date=${encodeURIComponent(date)}`;
+  const url = `/api/day?date=${encodeURIComponent(date)}&target=${target}`;
   const options = body
     ? { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...body, date }) }
     : { method };
@@ -343,6 +392,8 @@ async function loadDay() {
     if (day) {
       applyValues(day);
       status(el("writeStatus"), "This day is already set. Change it or clear it.", "");
+    } else if (target === "watch") {
+      status(el("writeStatus"), "Set the numbers, then send them to the simulated watch.", "");
     } else {
       status(el("writeStatus"), "No override for this day yet; the app generates it.", "");
     }
@@ -366,13 +417,17 @@ el("clear").addEventListener("click", async () => {
   status(el("writeStatus"), "Clearing…", "busy");
   try {
     await call("DELETE");
-    status(el("writeStatus"), `${el("date").value} cleared. The app generates this day again.`, "good");
+    const after = target === "watch"
+      ? "The watch's records for it are gone from Health Connect."
+      : "The app generates this day again.";
+    status(el("writeStatus"), `${el("date").value} cleared. ${after}`, "good");
   } catch (error) {
     status(el("writeStatus"), error.message, "err");
   }
 });
 
 applyValues(PRESETS.typical);
+setTarget("watch");
 findDevice();
 setInterval(findDevice, 15000);
 </script>

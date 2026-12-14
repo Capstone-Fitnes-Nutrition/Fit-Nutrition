@@ -8,11 +8,8 @@ import sheridan.dheripu.fitnutrition.model.recommendation.TextEmbedder
 import com.google.mediapipe.tasks.text.textembedder.TextEmbedder as MediaPipeEmbedder
 
 /**
- * Runs the Universal Sentence Encoder (bundled in assets) on the phone through MediaPipe, so
- * the recommendation engine can compare meanings of text with no network call.
- *
- * The model loads on first use. Any failure to load or run it returns null, and the engines
- * then rank on their own weights alone.
+ * Runs the Universal Sentence Encoder from assets on the phone with MediaPipe. Loads on
+ * first use. If it fails we return null and the engines rank without it.
  */
 class OnDeviceTextEmbedder(private val appContext: Context) : TextEmbedder {
 
@@ -44,8 +41,7 @@ class OnDeviceTextEmbedder(private val appContext: Context) : TextEmbedder {
                 .build()
             MediaPipeEmbedder.createFromOptions(appContext, options).also { model = it }
         } catch (error: RuntimeException) {
-            // Reason: a missing or unreadable model must not break recommendations, only
-            // remove the semantic feature. Not retried, so each ranking run stays fast.
+            // don't retry, just rank without the model from now on
             Log.w(TAG, "Could not load $MODEL_ASSET", error)
             failed = true
             null
@@ -59,10 +55,7 @@ class OnDeviceTextEmbedder(private val appContext: Context) : TextEmbedder {
     }
 }
 
-/**
- * Holds the app's single embedder. Set from the activity with the application context, so the
- * ViewModels can use it without holding a Context themselves. Null in JVM tests.
- */
+/** Holds the app's one embedder so ViewModels don't need a Context. Null in unit tests. */
 object OnDeviceAi {
     @Volatile
     var embedder: TextEmbedder? = null

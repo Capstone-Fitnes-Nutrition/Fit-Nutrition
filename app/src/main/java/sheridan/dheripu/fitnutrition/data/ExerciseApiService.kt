@@ -15,6 +15,9 @@ interface ExerciseApiService {
         @Query("offset") offset: Int = 0
     ): Call<List<Exercise>>
 
+    @GET("exercises/equipment/{equipment}")
+    fun getExercisesByEquipment(@Path("equipment") equipment: String): Call<List<Exercise>>
+
     companion object {
         const val PAGE_SIZE = 10
     }

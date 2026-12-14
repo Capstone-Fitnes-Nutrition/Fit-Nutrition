@@ -29,20 +29,46 @@ import kotlin.reflect.KClass
  */
 class HealthConnectWriter(
     private val client: HealthConnectClient,
-    private val zone: ZoneId = ZoneId.systemDefault()
+    private val zone: ZoneId = ZoneId.systemDefault(),
+    // FitNutrition shows this name as the watch the data came from.
+    private val device: Device = Device(type = Device.TYPE_WATCH, model = DEVICE_NAME)
 ) {
-
-    private val device = Device(
-        type = Device.TYPE_WATCH,
-        manufacturer = "FitNutrition demo",
-        model = "Demo watch"
-    )
 
     suspend fun sync(today: LocalDate, now: Instant = Instant.now()): List<DemoDay> {
         clear(today)
         val week = DemoWeek.endingOn(today)
         client.insertRecords(week.flatMap { recordsFor(it, now) })
         return week
+    }
+
+    /**
+     * Replaces the last week with [days] (oldest first, ending today), for the dev panel.
+     * [append] keeps what is there, for a second device; [dayRecords] false leaves out
+     * calories, distance and exercise, for a device worn only at night.
+     */
+    suspend fun writeWeek(
+        days: List<DemoDay>,
+        now: Instant = Instant.now(),
+        append: Boolean = false,
+        dayRecords: Boolean = true
+    ) {
+        val today = days.lastOrNull()?.date ?: return
+        if (!append) clear(today)
+        client.insertRecords(days.flatMap { recordsFor(it, now, dayRecords) })
+    }
+
+    /** Replaces one day, for the demo panel. Only this app's records for that day go. */
+    suspend fun writeDay(day: DemoDay, now: Instant = Instant.now()) {
+        clearDay(day.date)
+        client.insertRecords(recordsFor(day, now))
+    }
+
+    suspend fun clearDay(date: LocalDate) {
+        val range = TimeRangeFilter.between(
+            date.atStartOfDay(zone).toInstant(),
+            date.plusDays(1).atStartOfDay(zone).toInstant()
+        )
+        RECORD_TYPES.forEach { client.deleteRecords(it, range) }
     }
 
     suspend fun clear(today: LocalDate) {
@@ -58,7 +84,7 @@ class HealthConnectWriter(
      * the future. Sleep sits in the early hours so that it counts toward its own calendar day,
      * which is how FitNutrition groups it.
      */
-    private fun recordsFor(day: DemoDay, now: Instant): List<Record> {
+    private fun recordsFor(day: DemoDay, now: Instant, dayRecords: Boolean = true): List<Record> {
         val midnight = day.date.atStartOfDay(zone).toInstant()
         val endOfDay = day.date.plusDays(1).atStartOfDay(zone).toInstant()
         val latest = minOf(now.minusSeconds(60), endOfDay)
@@ -71,14 +97,20 @@ class HealthConnectWriter(
 
         return buildList {
             if (sleepEnd > sleepStart) add(sleep(sleepStart, sleepEnd))
-            add(
-                RestingHeartRateRecord(
-                    sleepEnd, offset(sleepEnd), day.restingHeartRate.toLong(), meta()
+            // Health Connect rejects zero counts, so a zeroed field from the panel is left out
+            if (day.restingHeartRate > 0) {
+                add(
+                    RestingHeartRateRecord(
+                        sleepEnd, offset(sleepEnd), day.restingHeartRate.toLong(), meta()
+                    )
                 )
-            )
-            if (dayEnd > dayStart) {
+            }
+            if (!dayRecords) return@buildList
+            if (dayEnd > dayStart && day.steps >= STEP_BLOCKS) {
                 addAll(steps(day, dayStart, dayEnd))
                 add(distance(day, dayStart, dayEnd))
+            }
+            if (dayEnd > dayStart) {
                 exercise(day, dayStart, dayEnd)?.let(::add)
             }
             val caloriesEnd = maxOf(dayEnd, midnight.plusSeconds(60))
@@ -139,6 +171,7 @@ class HealthConnectWriter(
 
     companion object {
         private const val STEP_BLOCKS = 4
+        const val DEVICE_NAME = "Simulated Pixel Watch"
 
         private val RECORD_TYPES: List<KClass<out Record>> = listOf(
             StepsRecord::class,

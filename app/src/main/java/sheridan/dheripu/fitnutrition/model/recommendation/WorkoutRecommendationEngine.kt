@@ -5,9 +5,9 @@ import sheridan.dheripu.fitnutrition.model.RecommendationResponse
 import sheridan.dheripu.fitnutrition.model.WorkoutRecommendationContext
 
 /**
- * Content-based workout ranking: equipment and level filters, then weighted features (goal
- * match, intensity fit, muscle recovery, novelty, learned affinity), then up to five exercises
- * spread across body parts, each with a progressive prescription.
+ * Ranks exercises: equipment and level filters, then a weighted score (goal, intensity,
+ * recovery, novelty, learned affinity, AI match if available), then up to five exercises
+ * from different body parts.
  */
 class WorkoutRecommendationEngine(
     private val weights: ScoringWeights = DEFAULT_WEIGHTS,
@@ -23,9 +23,7 @@ class WorkoutRecommendationEngine(
         val offered = candidates
             .distinctBy { it.id }
             .filterNot { it.id in preferences.dismissedItemIds }
-        // Reason: the two hard rules are applied separately so the user can be told which one
-        // excluded their equipment. Owning a barbell is useless information on its own if the
-        // level gate is what actually removed every barbell exercise.
+        // run the two filters separately so we can tell the user which one removed what
         val equipmentOwned = offered.filter { WorkoutRules.hasEquipment.keep(context, it) }
         val eligible = equipmentOwned.filter { WorkoutRules.withinLevel.keep(context, it) }
         val lockedByLevel = equipmentOwned.size - eligible.size
@@ -40,10 +38,6 @@ class WorkoutRecommendationEngine(
             lockedByLevel.takeIf { it > 0 }?.let { WorkoutRules.levelLockMessage(context, it) }
         ).joinToString(" ").ifBlank { null }
         if (eligible.isEmpty()) {
-            // Reason: this said the equipment and level filters were to blame whatever had
-            // happened. An exercise list that came back empty, and a list where the user had
-            // dismissed everything, both got the same message, which sent people to the
-            // profile to fix equipment that was never the problem.
             return RecommendationResponse(
                 recommendations = emptyList(),
                 rationale = when {
@@ -109,12 +103,12 @@ class WorkoutRecommendationEngine(
         )
     }
 
-    /** What the on-device model reads for an exercise. */
+    /** Exercise text for the model. */
     private fun textOf(exercise: Exercise): String =
         "${exercise.name}: works the ${exercise.target}, ${exercise.bodyPart}, " +
             "using ${exercise.equipment}"
 
-    /** BR4 recovery: muscle groups trained in the last two days rank lower. */
+    /** BR4: muscles trained in the last two days rank lower. */
     private fun recovery(
         context: WorkoutRecommendationContext,
         exercise: Exercise,
@@ -180,7 +174,7 @@ class WorkoutRecommendationEngine(
     }
 }
 
-/** Chooses which body parts to fetch exercises for, favouring rested muscle groups. */
+/** Picks which body parts to fetch exercises for, rested ones first. */
 object WorkoutTargetPlanner {
     private val muscleGroups =
         listOf("chest", "back", "upper legs", "shoulders", "upper arms", "waist")

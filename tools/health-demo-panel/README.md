@@ -30,6 +30,13 @@ throwaway account an emulator was set up with.
 You need `adb` on your PATH and exactly one device or emulator attached, with a debug build
 installed. The panel says so plainly if any of that is missing.
 
+## Two targets
+
+**Simulated watch** (the default) sends the day to the Demo Watch Sync app
+(`demo-wearable/`), which writes it into Health Connect. FitNutrition then reads it with demo
+mode off, exactly as it would a real watch. **In-app sample data** is the older route below,
+which only demo mode reads.
+
 ## Using it in a demo
 
 1. Switch **Use sample health data** on in the app's Health tab.
