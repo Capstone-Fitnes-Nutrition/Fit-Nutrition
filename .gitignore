@@ -13,3 +13,6 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# Raw training data (downloaded, never committed)
+/ml/data/

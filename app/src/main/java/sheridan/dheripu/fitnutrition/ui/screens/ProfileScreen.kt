@@ -49,6 +49,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import sheridan.dheripu.fitnutrition.AuthManager
 import sheridan.dheripu.fitnutrition.data.ProfileViewModel
 import sheridan.dheripu.fitnutrition.data.TasteProfileViewModel
+import sheridan.dheripu.fitnutrition.data.TrainingSettingsViewModel
 import sheridan.dheripu.fitnutrition.model.User
 import sheridan.dheripu.fitnutrition.model.quizTaken
 import sheridan.dheripu.fitnutrition.ui.components.ScreenHeader
@@ -64,11 +65,13 @@ fun ProfileScreen(
     startEditing: Boolean = false,
     onStartEditingHandled: () -> Unit = {},
     profileViewModel: ProfileViewModel = viewModel(),
-    tasteViewModel: TasteProfileViewModel = viewModel()
+    tasteViewModel: TasteProfileViewModel = viewModel(),
+    trainingSettingsViewModel: TrainingSettingsViewModel = viewModel()
 ) {
     val currentUser = AuthManager.currentUser
     val uiState by profileViewModel.uiState.collectAsStateWithLifecycle()
     val tasteState by tasteViewModel.state.collectAsStateWithLifecycle()
+    val strictSplit by trainingSettingsViewModel.strictSplit.collectAsStateWithLifecycle()
     var isEditing by rememberSaveable { mutableStateOf(false) }
     var showQuiz by rememberSaveable { mutableStateOf(false) }
     // Set while a profile that did not exist yet is being saved, so the quiz can follow it.
@@ -237,6 +240,11 @@ fun ProfileScreen(
                         quizTaken = uiState.profile?.quizTaken == true,
                         onTakeQuiz = { showQuiz = true },
                         onReset = { profileViewModel.resetTaste() }
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                    TrainingSettingsCard(
+                        strictSplit = strictSplit,
+                        onStrictSplitChange = trainingSettingsViewModel::setStrictSplit
                     )
                 }
             }

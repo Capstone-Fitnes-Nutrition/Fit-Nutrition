@@ -54,7 +54,16 @@ object ResearchAssets {
     }
 
     val mealEngine: MealEngineV2? by lazy { meals?.let { MealEngineV2(it) } }
-    val workoutEngine: WorkoutEngineV2? by lazy { workouts?.let { WorkoutEngineV2(it) } }
+    private val strictWorkoutEngine: WorkoutEngineV2? by lazy {
+        workouts?.let { WorkoutEngineV2(it, enforceSessionShape = true) }
+    }
+    private val looseWorkoutEngine: WorkoutEngineV2? by lazy {
+        workouts?.let { WorkoutEngineV2(it, enforceSessionShape = false) }
+    }
+
+    /** The workout engine with or without the strict split rules (Profile switch). */
+    fun workoutEngine(strictSplit: Boolean): WorkoutEngineV2? =
+        if (strictSplit) strictWorkoutEngine else looseWorkoutEngine
 
     private fun <T> load(what: String, block: (Context) -> T): T? {
         if (!BuildConfig.USE_RESEARCH_ENGINE) return null

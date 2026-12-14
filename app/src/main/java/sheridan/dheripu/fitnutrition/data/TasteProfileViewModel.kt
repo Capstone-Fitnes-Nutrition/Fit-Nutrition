@@ -52,9 +52,9 @@ class TasteProfileViewModel(
                 )
                 withContext(Dispatchers.Default) {
                     val flavour = meal?.let { ResearchAssets.mealEngine?.profileFor(it, preferences) }
-                    val style = workout?.let { ResearchAssets.workoutEngine?.styleOf(it, preferences) }.orEmpty()
+                    val style = workout?.let { ResearchAssets.workoutEngine(strictSplit = true)?.styleOf(it, preferences) }.orEmpty()
                     TasteProfileUiState(
-                        available = ResearchAssets.mealEngine != null || ResearchAssets.workoutEngine != null,
+                        available = ResearchAssets.mealEngine != null || ResearchAssets.workouts != null,
                         likes = flavour?.topLikes(TOP).orEmpty().map { it.first },
                         avoids = flavour?.topAvoids(TOP).orEmpty().map { it.first },
                         styleLikes = style.filter { it.second > MIN_STYLE }.take(TOP).map { it.first.cap() },

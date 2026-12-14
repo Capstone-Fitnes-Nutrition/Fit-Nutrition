@@ -3,6 +3,7 @@ package sheridan.dheripu.fitnutrition.data
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -29,6 +30,7 @@ import sheridan.dheripu.fitnutrition.model.recommendation.FeedbackAction
 import sheridan.dheripu.fitnutrition.model.recommendation.RecommendationFeedback
 import sheridan.dheripu.fitnutrition.model.health.Readiness
 import sheridan.dheripu.fitnutrition.model.health.ReadinessText
+import sheridan.dheripu.fitnutrition.repository.InMemoryTrainingSettings
 import sheridan.dheripu.fitnutrition.repository.RecommendationDataSource
 import java.time.Instant
 import java.time.LocalDate
@@ -201,6 +203,48 @@ class RecommendationViewModelTest {
         val event = source.recorded.single { it.action == FeedbackAction.DISMISSED }
         assertEquals("Don't like it", event.reason)
         assertEquals(pick.item.recipe.id.toString(), event.itemId)
+    }
+
+    @Test
+    fun workoutAsksForTheStrictEngineWhenTheSwitchIsOn() = runTest(dispatcher) {
+        assertEquals(listOf(true), strictFlagsAskedFor(InMemoryTrainingSettings(strictSplit = true)))
+    }
+
+    @Test
+    fun workoutAsksForTheLooseEngineWhenTheSwitchIsOff() = runTest(dispatcher) {
+        assertEquals(listOf(false), strictFlagsAskedFor(InMemoryTrainingSettings(strictSplit = false)))
+    }
+
+    @Test
+    fun flippingTheSwitchChangesTheNextWorkoutLoad() = runTest(dispatcher) {
+        val settings = InMemoryTrainingSettings()
+        val asked = mutableListOf<Boolean>()
+        val viewModel = strictAwareViewModel(settings, asked)
+        viewModel.loadWorkout()
+        advanceUntilIdle()
+        TrainingSettingsViewModel(settings).setStrictSplit(false)
+        viewModel.loadWorkout()
+        advanceUntilIdle()
+        assertEquals(listOf(true, false), asked)
+    }
+
+    private fun strictAwareViewModel(settings: InMemoryTrainingSettings, asked: MutableList<Boolean>) =
+        RecommendationViewModel(
+            dataSource = source,
+            researchWorkoutEngine = { strict -> asked += strict; null },
+            strictSplit = { settings.strictSplit.value },
+            rankingDispatcher = dispatcher,
+            clock = { NOW },
+            userIdProvider = { "uid" }
+        )
+
+    private fun TestScope.strictFlagsAskedFor(
+        settings: InMemoryTrainingSettings
+    ): List<Boolean> {
+        val asked = mutableListOf<Boolean>()
+        strictAwareViewModel(settings, asked).loadWorkout()
+        advanceUntilIdle()
+        return asked
     }
 
     @Test

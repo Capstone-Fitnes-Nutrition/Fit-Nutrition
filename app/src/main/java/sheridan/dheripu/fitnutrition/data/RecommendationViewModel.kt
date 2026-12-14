@@ -39,6 +39,7 @@ import sheridan.dheripu.fitnutrition.model.recommendation.WorkoutTargetPlanner
 import sheridan.dheripu.fitnutrition.repository.FirebaseRecommendationDataSource
 import sheridan.dheripu.fitnutrition.repository.RecommendationDataException
 import sheridan.dheripu.fitnutrition.repository.RecommendationDataSource
+import sheridan.dheripu.fitnutrition.repository.TrainingSettings
 import java.time.Instant
 import java.time.ZoneId
 import sheridan.dheripu.fitnutrition.model.health.Readiness
@@ -63,8 +64,10 @@ class RecommendationViewModel(
      */
     private val researchMealEngine: () -> RecommendationEngine<MealRecommendationContext, Recipe, MealPick>? =
         { if (ResearchAssets.enabled) ResearchAssets.mealEngine else null },
-    private val researchWorkoutEngine: () -> RecommendationEngine<WorkoutRecommendationContext, Exercise, PrescribedExercise>? =
-        { if (ResearchAssets.enabled) ResearchAssets.workoutEngine else null },
+    private val researchWorkoutEngine: (strictSplit: Boolean) -> RecommendationEngine<WorkoutRecommendationContext, Exercise, PrescribedExercise>? =
+        { strict -> if (ResearchAssets.enabled) ResearchAssets.workoutEngine(strict) else null },
+    /** The Profile screen's strict split rules switch (on by default). */
+    private val strictSplit: () -> Boolean = { TrainingSettings.store.strictSplit.value },
     /** Where ranking runs: the on-device model is too slow for the main thread. */
     private val rankingDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val clock: () -> Long = System::currentTimeMillis,
@@ -128,7 +131,7 @@ class RecommendationViewModel(
                 )
                 val preferences = preferencesFor(userId)
                 val ranked = withContext(rankingDispatcher) {
-                    (researchWorkoutEngine() ?: workoutEngine)
+                    (researchWorkoutEngine(strictSplit()) ?: workoutEngine)
                         .recommend(context, candidates, preferences, clock())
                 }
                 val readiness = readinessToday()
