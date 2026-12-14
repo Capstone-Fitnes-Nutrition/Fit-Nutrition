@@ -25,12 +25,10 @@ data class RecommendationFeedback(
  * What we learned about a user from their feedback.
  * [affinities]: how much they like each tag, from -1 to 1.
  * [dismissedItemIds]: recently dismissed items, which get hidden.
- * [tasteExamples]: their latest reactions as text, for the on-device model.
  */
 data class UserPreferenceProfile(
     val affinities: Map<String, Double> = emptyMap(),
     val dismissedItemIds: Set<String> = emptySet(),
-    val tasteExamples: List<TasteExample> = emptyList(),
     /**
      * The explicit reactions (accepted, completed, dismissed, restored), newest first. The
      * research engines replay these into their learners and taste profiles.
@@ -48,7 +46,6 @@ data class UserPreferenceProfile(
 object PreferenceLearner {
     // so one accept on a new tag doesn't count too much
     private const val PRIOR_EVENTS = 2.0
-    private const val MAX_TASTE_EXAMPLES = 30
 
     /** How long a dismissed item stays hidden (10 minutes). */
     const val DISMISSAL_WINDOW_MILLIS = 10 * 60 * 1000L
@@ -70,24 +67,10 @@ object PreferenceLearner {
                 value.first / (value.second + PRIOR_EVENTS)
             },
             dismissedItemIds = suppressedItemIds(events, nowMillis),
-            tasteExamples = tasteExamples(events),
             events = events.filter { it.action != FeedbackAction.SHOWN }
                 .sortedByDescending { it.createdAt }
         )
     }
-
-    // newest reactions as text, capped per type so workouts don't push out all the meals
-    private fun tasteExamples(events: List<RecommendationFeedback>): List<TasteExample> = events
-        .sortedByDescending { it.createdAt }
-        .mapNotNull { event ->
-            val signal = signalOf(event.action) ?: return@mapNotNull null
-            val text = event.tags.map(::normalizeTag).filter(String::isNotBlank).distinct()
-                .joinToString(", ")
-            text.takeIf(String::isNotBlank)?.let { TasteExample(event.type, it, signal) }
-        }
-        .groupBy { it.type }
-        .values
-        .flatMap { it.take(MAX_TASTE_EXAMPLES) }
 
     // Hide items dismissed in the last 10 minutes, unless they were restored after.
     // A restore at the same millisecond counts as restored.

@@ -18,12 +18,11 @@ data class MealPick(
 
 /**
  * Ranks recipes: dietary filters first, then a weighted score (calories, protein, novelty,
- * learned affinity, AI match if available), then the top three with different dish types.
+ * learned affinity), then the top three with different dish types.
  */
 class MealRecommendationEngine(
     private val weights: ScoringWeights = DEFAULT_WEIGHTS,
-    private val zone: ZoneId = ZoneId.systemDefault(),
-    private val embedder: TextEmbedder? = null
+    private val zone: ZoneId = ZoneId.systemDefault()
 ) : RecommendationEngine<MealRecommendationContext, Recipe, MealPick> {
 
     override fun recommend(
@@ -53,16 +52,8 @@ class MealRecommendationEngine(
                 }
             )
         }
-        val taste = TasteScorer.create(
-            embedder,
-            RecommendationType.MEAL,
-            SemanticMatcher.mealGoalText(context.fitnessGoal, context.dietaryPreference),
-            preferences
-        )
-        val semantic = taste?.scoreAll(eligible.associate { it.id.toString() to textOf(it) })
-            .orEmpty()
         val ranked = eligible
-            .map { score(context, it, targets, preferences, nowMillis, semantic) }
+            .map { score(context, it, targets, preferences, nowMillis) }
             .ranked()
         // max 2 per dish type, recipes with no dish type each get their own group
         val picks = pickVaried(ranked, MAX_RESULTS, maxPerGroup = 2) {
@@ -84,8 +75,7 @@ class MealRecommendationEngine(
         recipe: Recipe,
         targets: MealTargets,
         preferences: UserPreferenceProfile,
-        nowMillis: Long,
-        semantic: Map<String, Double>
+        nowMillis: Long
     ): ScoredRecommendation<MealPick> {
         val pick = portion(recipe, targets)
         val tags = (recipe.diets + recipe.dishTypes + recipe.extendedIngredients.map { it.name })
@@ -97,31 +87,16 @@ class MealRecommendationEngine(
             MACRO_BALANCE to macroBalance(pick),
             NOVELTY to novelty(context, recipe, nowMillis),
             LEARNED_AFFINITY to preferences.affinityFor(tags)
-        ) + semanticFeature(semantic, recipe.id.toString())
-        val active = if (semantic.isEmpty()) weights else weights.withSemantic()
+        )
         return ScoredRecommendation(
             recommendationId = "meal-${recipe.id}-$nowMillis",
             itemId = recipe.id.toString(),
             item = pick,
-            score = active.combine(features),
+            score = weights.combine(features),
             reasons = reasons(features, pick, targets, context.recentMeals.isNotEmpty()),
             tags = tags
         )
     }
-
-    private fun semanticFeature(semantic: Map<String, Double>, id: String): Map<String, Double> =
-        semantic[id]?.let { mapOf(SemanticMatcher.SEMANTIC_MATCH to it) }.orEmpty()
-
-    /** Recipe text for the model: title, dish types, diets and ingredients. */
-    private fun textOf(recipe: Recipe): String =
-        buildString {
-            append(recipe.title)
-            (recipe.dishTypes + recipe.diets).takeIf { it.isNotEmpty() }
-                ?.let { append(". ").append(it.joinToString(", ")) }
-            recipe.extendedIngredients.map { it.name }.take(MAX_INGREDIENTS_IN_TEXT)
-                .takeIf { it.isNotEmpty() }
-                ?.let { append(". Ingredients: ").append(it.joinToString(", ")) }
-        }
 
     private fun portion(recipe: Recipe, targets: MealTargets): MealPick {
         val perServing = recipe.caloriesPerServing() ?: 0.0
@@ -188,8 +163,6 @@ class MealRecommendationEngine(
         targets: MealTargets,
         hasHistory: Boolean
     ): List<String> = buildList {
-        val semantic = features[SemanticMatcher.SEMANTIC_MATCH] ?: 0.0
-        if (semantic >= SemanticMatcher.REASON_THRESHOLD) add(SemanticMatcher.REASON)
         if ((features[LEARNED_AFFINITY] ?: 0.0) >= 0.3) add("Like your past picks")
         if ((features[CALORIE_FIT] ?: 0.0) >= 0.8) {
             add("Near your ${targets.calories} kcal target")
@@ -223,7 +196,6 @@ class MealRecommendationEngine(
         private const val MAX_RESULTS = 3
         private const val MAX_RESERVES = 9
         private const val MAX_REASONS = 3
-        private const val MAX_INGREDIENTS_IN_TEXT = 12
 
         // up to 1.5x the protein target still gets full marks
         private const val OVER_PROTEIN_TOLERANCE = 1.5

@@ -53,9 +53,9 @@ import sheridan.dheripu.fitnutrition.model.recommendation.research.Acsm2026
 class RecommendationViewModel(
     private val dataSource: RecommendationDataSource = FirebaseRecommendationDataSource(),
     private val mealEngine: MealRecommendationEngine =
-        MealRecommendationEngine(embedder = OnDeviceAi.embedder),
+        MealRecommendationEngine(),
     private val workoutEngine: WorkoutRecommendationEngine =
-        WorkoutRecommendationEngine(embedder = OnDeviceAi.embedder),
+        WorkoutRecommendationEngine(),
     /**
      * The trained research engines (ml/, assets/recsys/). Null means "use the rule-based
      * engine above": the flag is off, the assets did not load, or this is a unit test.

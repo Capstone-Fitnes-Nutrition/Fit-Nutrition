@@ -64,8 +64,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_11
     }
     androidResources {
-        // Reason: the on-device model is memory-mapped, which needs it stored uncompressed.
-        noCompress += "tflite"
+        // Reason: the on-device ONNX model is memory-mapped, which needs it stored uncompressed.
         noCompress += "onnx"
     }
     buildFeatures {
@@ -87,7 +86,6 @@ dependencies {
 //    androidTestImplementation(composeBom)
 
     implementation(platform("androidx.compose:compose-bom:2024.03.00"))
-    implementation(libs.mediapipe.tasks.text)
 
 
     // Compose Dependencies
