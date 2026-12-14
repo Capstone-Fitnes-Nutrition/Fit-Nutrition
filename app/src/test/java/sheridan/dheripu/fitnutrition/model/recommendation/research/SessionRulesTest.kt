@@ -4,13 +4,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import sheridan.dheripu.fitnutrition.repository.TrainingSettings
 import sheridan.dheripu.fitnutrition.model.Exercise
 import sheridan.dheripu.fitnutrition.model.WorkoutHistoryItem
 import sheridan.dheripu.fitnutrition.model.WorkoutRecommendationContext
 import sheridan.dheripu.fitnutrition.model.recommendation.UserPreferenceProfile
 import java.io.StringReader
 
-/** The twice-a-week, 48 h, group-cap and push/pull rules (ml/results/workout_rules_eval.json). */
+/** The twice-a-week, 48 h, group-cap and push/pull rules (ml/results/workout_rules_eval_coach.json). */
 class SessionRulesTest {
 
     private val day = 24 * 3_600_000L
@@ -50,26 +51,28 @@ class SessionRulesTest {
     }
 
     @Test
-    fun groupCapIsTwoAndAllowsMoreOfTheSameGroups() {
-        assertEquals(2, SessionShape.GROUP_CAP)
-        assertTrue(SessionShape.withinGroupCap("back", listOf("chest")))
-        assertFalse(SessionShape.withinGroupCap("upper legs", listOf("chest", "back")))
-        assertTrue(SessionShape.withinGroupCap("Chest", listOf("chest", "back")))
+    fun groupCapIsThreeAndAllowsMoreOfTheSameGroups() {
+        assertEquals(3, SessionShape.GROUP_CAP)
+        assertTrue(SessionShape.withinGroupCap("upper legs", listOf("chest", "back")))
+        assertFalse(SessionShape.withinGroupCap("upper arms", listOf("chest", "back", "upper legs")))
+        assertTrue(SessionShape.withinGroupCap("Chest", listOf("chest", "back", "upper legs")))
     }
 
     @Test
     fun pushIsBlockedOnlyWhenItWouldOutrunPullByTheCoachRatio() {
-        // ratio 1.977, slack 3: with 3 pull sets, push may reach 1.977 * 3 + 3 = 8.9 sets.
-        assertTrue(SessionShape.keepsPushPullBalance("chest", mapOf("chest" to 3, "back" to 3), 3))
-        assertFalse(SessionShape.keepsPushPullBalance("chest", mapOf("chest" to 6, "back" to 3), 3))
-        assertTrue(SessionShape.keepsPushPullBalance("back", mapOf("chest" to 6, "back" to 3), 3))
-        assertFalse(SessionShape.keepsPushPullBalance("back", mapOf("back" to 3), 3))
+        // ratio 3.293, slack 3: with 3 pull sets, push may reach 3.293 * 3 + 3 = 12.9 sets.
+        assertTrue(SessionShape.keepsPushPullBalance("chest", mapOf("chest" to 9, "back" to 3), 3))
+        assertFalse(SessionShape.keepsPushPullBalance("chest", mapOf("chest" to 10, "back" to 3), 3))
+        // pull may reach push / 3.293 + 3: 6 push sets allow 4.8 pull sets, so 3 fit and 6 do not.
+        assertTrue(SessionShape.keepsPushPullBalance("back", mapOf("chest" to 6), 3))
+        assertFalse(SessionShape.keepsPushPullBalance("back", mapOf("chest" to 6, "back" to 3), 3))
         assertTrue(SessionShape.keepsPushPullBalance("upper legs", mapOf("chest" to 30), 3))
     }
 
     @Test
-    fun sessionShapeIsOffByDefaultBecauseItFailedItsPassRule() {
-        assertFalse(SessionShape.ENFORCED)
+    fun strictSplitRulesAreOnByDefault() {
+        assertTrue(SessionShape.ENFORCED)
+        assertTrue(TrainingSettings.STRICT_SPLIT_DEFAULT)
     }
 
     @Test
@@ -82,7 +85,7 @@ class SessionRulesTest {
     }
 
     @Test
-    fun enforcedShapeKeepsTheSessionToTwoMuscleGroups() {
+    fun enforcedShapeKeepsTheSessionWithinTheGroupCap() {
         // Back trained 3 days ago, so push has room under the push/pull ratio.
         val history = listOf(
             WorkoutHistoryItem("barbell bent over row", 6, 8, 0, now - 3 * day, bodyPart = "back", exerciseId = "0027")

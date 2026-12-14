@@ -1,0 +1,147 @@
+{
+ "programs_parsed": 68,
+ "program_days": 667,
+ "days_with_2plus": 535,
+ "groups_per_session": {
+  "median": 3.0,
+  "p25": 2.0,
+  "p75": 3.0,
+  "mean": 2.62,
+  "median_of_program_medians": 3.0,
+  "histogram": {
+   "1": 37,
+   "2": 217,
+   "3": 204,
+   "4": 68,
+   "5": 7,
+   "6": 2
+  }
+ },
+ "push_pull": {
+  "push_slots": 814,
+  "pull_slots": 340,
+  "slot_ratio": 2.394,
+  "push_sets": 2944,
+  "pull_sets": 894,
+  "set_ratio_pooled": 3.293,
+  "per_program_median_set_ratio": 1.615,
+  "programs_with_both": 63
+ },
+ "biggest_push_set_programs": [
+  [
+   "sheiko-29-32",
+   762,
+   8
+  ],
+  [
+   "calgary-barbell-16-week",
+   341,
+   149
+  ],
+  [
+   "gzcl-uhf-9-weeks",
+   217,
+   32
+  ],
+  [
+   "tsa-9-week-intermediate",
+   182,
+   37
+  ],
+  [
+   "monolith531",
+   150,
+   20
+  ],
+  [
+   "barbell-medicine-the-bridge",
+   114,
+   47
+  ],
+  [
+   "gzcl-uhf-5-weeks",
+   100,
+   21
+  ],
+  [
+   "deep-water",
+   79,
+   24
+  ]
+ ],
+ "unmapped_top": [
+  [
+   "ab wheel",
+   16
+  ],
+  [
+   "cable twist",
+   5
+  ],
+  [
+   "hip abductor",
+   5
+  ],
+  [
+   "clean",
+   4
+  ],
+  [
+   "superman",
+   3
+  ],
+  [
+   "side hip abductor",
+   3
+  ],
+  [
+   "side lying clam",
+   3
+  ],
+  [
+   "ball slams",
+   2
+  ],
+  [
+   "battle ropes",
+   2
+  ],
+  [
+   "power clean",
+   2
+  ],
+  [
+   "dragon flag",
+   1
+  ],
+  [
+   "hip adductor",
+   1
+  ],
+  [
+   "cable pull through",
+   1
+  ],
+  [
+   "burpee",
+   1
+  ],
+  [
+   "shoulder pass through",
+   1
+  ],
+  [
+   "dead bug",
+   1
+  ],
+  [
+   "pallof press",
+   1
+  ],
+  [
+   "v up",
+   1
+  ]
+ ],
+ "note": "Body parts from exercise names (workout_need_eval.RULES); push = chest + shoulders, pull = back."
+}

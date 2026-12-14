@@ -1,7 +1,11 @@
 """Test the workout guideline rules on top of the shipped engine (pass rules: ml/results/rules_preregistration.md).
 
 Usage: python -I ml/workouts/workout_rules_eval.py <logs_dir> <coach_workout_model.json>
-           <crosswalk.csv> <exercise_attributes.json> <results.json>
+           <crosswalk.csv> <exercise_attributes.json> <results.json> [coach_session_shape.json]
+
+With the optional 6th argument the cap G and the push:pull ratio come from the parsed coach
+programs (rules_preregistration.md §6) instead of the tuning lifters and the coach model's
+goal-popularity counts; the earlier values are then run too, as a comparison.
 
 Rules tested (all on top of the current engine: learned like-score, training-need re-rank
 lambda 0.5, no group within 48 h, at most 2 per group, compound first):
@@ -179,6 +183,7 @@ def coach_push_pull(model, groups_of):
 
 def main() -> None:
     logs, model_path, xw, attrs_path, out = sys.argv[1:6]
+    shape = json.load(open(sys.argv[6])) if len(sys.argv) > 6 else None
     import csv
     model = json.load(open(model_path))
     cands = sorted(set(model['pairs']) | {k for g in model['goal_popularity'].values() for k in g})
@@ -215,6 +220,10 @@ def main() -> None:
     ratio = cpush / cpull
     lpush = sum(k for m in names for st in lifters[m].sets for i, k in st.items() if groups[i] in ne.PUSH)
     lpull = sum(k for m in names for st in lifters[m].sets for i, k in st.items() if groups[i] in ne.PULL)
+    old_cap, old_ratio = cap, ratio
+    if shape:
+        cap = int(shape['groups_per_session']['median'])
+        ratio = shape['push_pull']['set_ratio_pooled']
 
     configs = {
         'current': Rules(),
@@ -226,18 +235,25 @@ def main() -> None:
         'all rules, slack 6': Rules(cap=cap, freq=True, ratio=ratio, slack=6),
         'all rules, cap +1': Rules(cap=cap + 1, freq=True, ratio=ratio, slack=3),
     }
+    if shape:
+        configs['all rules, earlier values (lifter cap, coach-model ratio)'] = Rules(
+            cap=old_cap, freq=True, ratio=old_ratio, slack=3)
+        configs['all rules, per-program median ratio'] = Rules(
+            cap=cap, freq=True, ratio=shape['push_pull']['per_program_median_set_ratio'], slack=3)
     res = dict(
         split=dict(tuning_lifters=len(tune), test_lifters=len(test), seed=1),
         like_model=dict(alpha=alpha, weights=[round(float(x), 3) for x in w]),
         learned=dict(
-            groups_per_session_median_tuning_lifters=cap,
+            groups_per_session_median_tuning_lifters=old_cap,
             groups_per_session_p25_p75=[float(np.percentile(per_session, 25)), float(np.percentile(per_session, 75))],
             sessions_counted=len(per_session),
             ratamess_2009_range_1_to_3=bool(1 <= cap <= 3),
+            coach_model_goal_popularity_ratio=round(old_ratio, 3),
             coach_push_slots=round(cpush, 1), coach_pull_slots=round(cpull, 1),
-            coach_push_pull_ratio=round(ratio, 3),
             lifters_push_sets=int(lpush), lifters_pull_sets=int(lpull),
             lifters_push_pull_ratio=round(lpush / lpull, 3),
+            source='coach programs (coach_session_shape.json)' if shape else 'tuning lifters + coach model',
+            used_cap=cap, used_ratio=round(ratio, 3),
             coach_day_types_note='split_templates in the coach model: share of full-body days is '
                                  '.887 (3 days/week), .468 (4), .493 (5), .214 (6)'),
         test={}, paired={})
