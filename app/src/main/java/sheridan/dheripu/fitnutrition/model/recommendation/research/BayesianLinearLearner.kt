@@ -8,9 +8,10 @@ import kotlin.random.Random
  * HeartSteps (Liao et al. 2020, doi 10.1145/3381007).
  *
  * The weights start at a prior taken from offline training (the population model) and move
- * toward each user's own behaviour as feedback arrives. Each recommendation request draws one
- * weight vector from the posterior, so the engine mostly exploits what it has learned but
- * still tries the occasional item it is unsure about.
+ * slowly toward each user's own likes and skips as feedback arrives. [sample] can draw a
+ * weight vector from the posterior (Thompson sampling), but both engines call it with an
+ * explore scale of 0, so they use the posterior mean: replaying real lifters' logs showed
+ * exploration made picks worse (ml/results/workout_engine_eval.json).
  *
  * State is the posterior precision matrix P (d×d) and the vector b; the posterior mean is P⁻¹b.
  */
@@ -62,6 +63,7 @@ class BayesianLinearLearner private constructor(
 
     companion object {
         const val DEFAULT_NOISE_VARIANCE = 0.25
+        /** Default when a caller asks for a draw; both engines pass 0 (no exploration). */
         const val DEFAULT_EXPLORE_SCALE = 0.1
 
         /**

@@ -10,6 +10,7 @@ import sheridan.dheripu.fitnutrition.model.recommendation.RecommendationEngine
 import sheridan.dheripu.fitnutrition.model.recommendation.RecommendationType
 import sheridan.dheripu.fitnutrition.model.recommendation.ScoreBreakdown
 import sheridan.dheripu.fitnutrition.model.recommendation.ScoredRecommendation
+import sheridan.dheripu.fitnutrition.model.recommendation.SwapSuggestion
 import sheridan.dheripu.fitnutrition.model.recommendation.UserPreferenceProfile
 import sheridan.dheripu.fitnutrition.model.recommendation.caloriesPerServing
 import sheridan.dheripu.fitnutrition.model.recommendation.nutrientAmount
@@ -33,13 +34,16 @@ import kotlin.random.Random
  *    - log_pop: how many Food.com users liked it
  *    - health: minus the FSA traffic-light points (Trattner & Elsweiler 2017)
  * 3. Score = weights · features. The weights start at the values tuned on HUMMUS
- *    (validation NDCG@10) and are personalised per user by Bayesian linear regression with
- *    Thompson sampling (Liao et al. 2020), replayed from the user's feedback.
+ *    (validation NDCG@10) and are personalised per user by Bayesian linear regression
+ *    (Liao et al. 2020), replayed from the user's likes and skips. Exploration is off
+ *    ([EXPLORE_SCALE]), so the learner uses its best estimate and moves slowly from the
+ *    trained model.
+ * 4. Each pick carries a healthier swap when one exists ([HealthierSwaps]).
  */
 class MealEngineV2(
     private val catalogue: MealCatalogue,
     private val zone: ZoneId = ZoneId.systemDefault(),
-    private val exploreScale: Double = BayesianLinearLearner.DEFAULT_EXPLORE_SCALE,
+    private val exploreScale: Double = EXPLORE_SCALE,
     private val randomFor: (Long) -> Random = { Random(it) }
 ) : RecommendationEngine<MealRecommendationContext, Recipe, MealPick> {
 
@@ -144,7 +148,11 @@ class MealEngineV2(
         }.sortedWith(compareByDescending<Candidate> { it.score }.thenBy { it.recipe.id })
             .take(TOP_CANDIDATES)
 
-        val ranked = scored.map { c -> c.toRecommendation(targets.calories, profile, bestSource, nowMillis) }
+        // The swap must pass the same diet rules as the pick.
+        val swapAllowed: (CatalogueRecipe) -> Boolean = { r ->
+            MealRules.all.all { rule -> rule.keep(context, catalogue.toRecipe(r)) }
+        }
+        val ranked = scored.map { c -> c.toRecommendation(targets.calories, profile, bestSource, swapAllowed, nowMillis) }
         val picks = pickVaried(ranked, MAX_RESULTS, maxPerGroup = 2) {
             it.item.recipe.dishTypes.firstOrNull() ?: "untyped-${it.itemId}"
         }
@@ -162,6 +170,7 @@ class MealEngineV2(
         targetCalories: Int,
         profile: FlavourProfile,
         bestSource: IntArray,
+        swapAllowed: (CatalogueRecipe) -> Boolean,
         nowMillis: Long
     ): ScoredRecommendation<MealPick> {
         val r = catalogue.recipes[index]
@@ -173,7 +182,10 @@ class MealEngineV2(
             calories = (perServing * servings).toInt(),
             proteinGrams = (recipe.nutrientAmount("protein") ?: 0.0) * servings,
             carbohydratesGrams = (recipe.nutrientAmount("carbohydrates") ?: 0.0) * servings,
-            fatGrams = (recipe.nutrientAmount("fat") ?: 0.0) * servings
+            fatGrams = (recipe.nutrientAmount("fat") ?: 0.0) * servings,
+            swap = catalogue.healthierSwapAt(index, swapAllowed)?.let {
+                SwapSuggestion(-it.recipe.id, it.recipe.title, it.line)
+            }
         )
         val reasons = buildList {
             bestSource[index].takeIf { it >= 0 && x[0] > 0.5 }?.let {
@@ -239,6 +251,14 @@ class MealEngineV2(
          * that range (same factor as the simulated-user test, ml/workouts/simulate_users.py).
          */
         const val PRIOR_SCALE = 0.15
+
+        /**
+         * No Thompson-sampling exploration, as in the workout engine: replaying real lifters'
+         * logs showed exploration lowered top-10 hits (.640 → .417, workout_engine_eval.json).
+         * No meal-side replay exists (the HUMMUS reviews are not on this machine), so this is
+         * a design choice for consistency, not a measured result.
+         */
+        const val EXPLORE_SCALE = 0.0
         private const val CALORIE_HEADROOM = 2
         private const val RECENT_MILLIS = 2 * 86_400_000L
         private const val TOP_CANDIDATES = 60

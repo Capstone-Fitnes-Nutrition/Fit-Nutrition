@@ -92,8 +92,34 @@ class MealEngineV2Test {
 
     @Test
     fun healthierSwapIsTheClosestNeighbourWithFewerFsaPoints() {
-        assertEquals(2, catalogue().healthierSwap(-1)?.id)
-        assertEquals(null, catalogue().healthierSwap(-4)?.id)
+        assertEquals(2, catalogue().healthierSwap(-1)?.recipe?.id)
+        assertEquals(null, catalogue().healthierSwap(-4)?.recipe?.id)
+    }
+
+    @Test
+    fun mealPicksCarryTheirHealthierSwap() {
+        val result = MealEngineV2(catalogue()).recommend(context(), emptyList(), UserPreferenceProfile(), NOW)
+        val curry = (result.recommendations + result.reserves).single { it.itemId == "-1" }
+        assertEquals(-2, curry.item.swap?.recipeId)
+        assertTrue(curry.item.swap?.line.orEmpty().startsWith("Similar, healthier:"))
+    }
+
+    @Test
+    fun theSwapOnlyComesFromRecipesTheUsersDietAllows() {
+        // Curry's healthier neighbours are butter chicken (closer) and lentil dal.
+        assertEquals(2, catalogue().healthierSwapAt(0)?.recipe?.id)
+        assertEquals(3, catalogue().healthierSwapAt(0) { it.id == 3 }?.recipe?.id)
+        assertEquals(null, catalogue().healthierSwapAt(0) { false })
+    }
+
+    @Test
+    fun defaultEngineDoesNotExploreSoSeedsDoNotChangeThePicks() {
+        val a = MealEngineV2(catalogue(), randomFor = { kotlin.random.Random(1) })
+            .recommend(context(), emptyList(), UserPreferenceProfile(), NOW)
+        val b = MealEngineV2(catalogue(), randomFor = { kotlin.random.Random(99) })
+            .recommend(context(), emptyList(), UserPreferenceProfile(), NOW)
+        assertEquals(0.0, MealEngineV2.EXPLORE_SCALE, 0.0)
+        assertEquals(a.recommendations.map { it.itemId }, b.recommendations.map { it.itemId })
     }
 
     @Test
