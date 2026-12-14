@@ -1,0 +1,30 @@
+{
+ "test_users": 19773,
+ "catalogue": 60179,
+ "knn": {
+  "shrink": 50,
+  "topn": 50
+ },
+ "swap_k": 5,
+ "health_weight": 0.5,
+ "X": 0.25,
+ "main": {
+  "HR10": 0.0221,
+  "mean_FSA_top10": 8.2
+ },
+ "swap_list": {
+  "HR10": 0.0069,
+  "mean_FSA_top10": 5.89,
+  "share_of_slots_swapped": 0.653
+ },
+ "real_pick_is_a_swap": 0.0045,
+ "HR10_swap_minus_main": {
+  "diff": -0.0152,
+  "ci95": [
+   -0.0171,
+   -0.0133
+  ]
+ },
+ "relative_HR10_drop": 0.688,
+ "claim_little_like_cost": false
+}
